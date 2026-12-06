@@ -10,6 +10,7 @@ import type { StudentReviewQuestion } from "@/components/teacher/types";
 import { createClient } from "@/lib/supabase/client";
 import { useAuthUser, signOutAndRedirect } from "@/lib/useAuthUser";
 import { fetchExamMaxScores } from "@/lib/reportCard";
+import { batchState } from "@/lib/batchWindow";
 import PageLoading from "@/components/layout/PageLoading";
 
 function formatBatchSummary(batches: { starts_at: string; ends_at: string }[]): string | null {
@@ -52,7 +53,7 @@ export default function MyExamsPage() {
 
     const { data: examRows } = await supabase
       .from("exams")
-      .select("id, title, status, is_terminal, subjects(name), classes(id, name), terms(name), exam_batches(id, starts_at, ends_at)")
+      .select("id, title, status, is_terminal, subjects(name), classes(id, name), terms(name), exam_batches(id, starts_at, ends_at, stays_open, closed_at)")
       .eq("created_by", authUser.id)
       .order("created_at", { ascending: false });
 
@@ -85,6 +86,11 @@ export default function MyExamsPage() {
           isTerminal: e.is_terminal,
           batchSummary: formatBatchSummary(batches),
           latestBatchEndsAt: latestEndsAt,
+          windowStatus: (() => {
+            if (batches.length === 0) return null;
+            const states = batches.map((b: any) => batchState(b));
+            return states.includes("open") ? "open" : states.includes("upcoming") ? "upcoming" : "closed";
+          })(),
           allStudentsFinished: totalStudents > 0 && finishedCount >= totalStudents,
           hasStudentActivity: sessionsForExam.length > 0 || resultsForExam.length > 0,
           totalStudents,

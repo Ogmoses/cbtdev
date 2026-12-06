@@ -35,6 +35,8 @@ export interface ExamListItem {
   isTerminal: boolean;
   batchSummary: string | null; // human-readable date/time range, or null if no batches yet
   latestBatchEndsAt: string | null; // ISO, for the upcoming/completed split
+  /** Whether any sitting is open right now, none yet (opens later), or every sitting has ended or been closed. null = no sittings. */
+  windowStatus: "open" | "upcoming" | "closed" | null;
   allStudentsFinished: boolean; // every enrolled student has submitted, expired, or been terminated
   hasStudentActivity: boolean;
   totalStudents: number;
@@ -65,6 +67,18 @@ function ExamRow({ exam, onEdit, onReuse, onViewRoster, onSittings, onRequestDel
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <p className="truncate text-[13.5px] font-medium text-ink dark:text-white">{exam.title || "Untitled exam"}</p>
+          {exam.status === "published" && exam.windowStatus === "open" && (
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400" title="Students can start this exam right now">
+              <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/60" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" /></span>
+              Window open
+            </span>
+          )}
+          {exam.status === "published" && exam.windowStatus === "upcoming" && (
+            <span className="shrink-0 rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-400">Opens later</span>
+          )}
+          {exam.status === "published" && exam.windowStatus === "closed" && (
+            <span className="shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-[10.5px] font-semibold text-ink/55 dark:bg-white/10 dark:text-white/55">Window closed</span>
+          )}
           {exam.isTerminal && (
             <span className="shrink-0 rounded-full bg-crimson-50 dark:bg-crimson-600/15 px-1.5 py-0.5 text-[10px] font-semibold text-crimson-600">Terminal</span>
           )}
@@ -73,6 +87,9 @@ function ExamRow({ exam, onEdit, onReuse, onViewRoster, onSittings, onRequestDel
           {exam.className} · {exam.subjectName} · {exam.termName}
           {exam.batchSummary && <> · {exam.batchSummary}</>}
         </p>
+        {exam.status === "published" && exam.windowStatus === "open" && exam.allStudentsFinished && (
+          <p className="mt-1 text-[11.5px] font-medium text-amber-600 dark:text-amber-400">Everyone has finished. Remember to close the window.</p>
+        )}
         {exam.status === "published" && exam.totalStudents > 0 && (
           <p className="mt-1 text-[11.5px] text-ink/40 dark:text-white/40">{exam.completedCount}/{exam.totalStudents} completed</p>
         )}
@@ -161,10 +178,13 @@ export default function MyExams({ exams, classes, onNew, onEdit, onReuse, onView
     [exams, classFilter]
   );
 
-  const now = Date.now();
   const drafts = filtered.filter((e) => e.status === "draft");
-  const upcoming = filtered.filter((e) => e.status === "published" && !e.allStudentsFinished && (!e.latestBatchEndsAt || new Date(e.latestBatchEndsAt).getTime() > now));
-  const completed = filtered.filter((e) => e.status === "published" && (e.allStudentsFinished || (e.latestBatchEndsAt && new Date(e.latestBatchEndsAt).getTime() <= now)));
+  // Ongoing: a window is open and at least one student has started or finished. It only moves to Completed once
+  // every window has been closed (or has run out).
+  const published = filtered.filter((e) => e.status === "published");
+  const ongoing = published.filter((e) => e.windowStatus === "open" && e.hasStudentActivity);
+  const upcoming = published.filter((e) => e.windowStatus !== "closed" && !(e.windowStatus === "open" && e.hasStudentActivity));
+  const completed = published.filter((e) => e.windowStatus === "closed");
   const archived = filtered.filter((e) => e.status === "archived");
 
   const handleConfirm = async () => {
@@ -222,6 +242,7 @@ export default function MyExams({ exams, classes, onNew, onEdit, onReuse, onView
       ) : (
         <>
           <Section title="Drafts" icon={FileEdit} exams={drafts} emptyHint="" {...rowProps} />
+          <Section title="Ongoing" icon={Clock} exams={ongoing} emptyHint="" {...rowProps} />
           <Section title="Upcoming" icon={CalendarClock} exams={upcoming} emptyHint="" {...rowProps} />
           <Section title="Completed" icon={CheckCircle2} exams={completed} emptyHint="" {...rowProps} />
           <Section title="Archived" icon={Archive} exams={archived} emptyHint="" {...rowProps} />
