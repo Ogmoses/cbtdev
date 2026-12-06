@@ -33,6 +33,8 @@ export interface AvailableExam {
   batchEndsAt: string; // ISO
   /** Worked out by the page with the shared window rule (handles sittings that stay open / were closed by the teacher). */
   windowState?: "open" | "ended" | "upcoming";
+  /** The sitting stays open until the teacher closes it (no fixed closing time). */
+  staysOpen?: boolean;
   alreadyInProgress: boolean;
 }
 
@@ -100,7 +102,7 @@ export default function ExamLaunchpad({ studentName, availableExams, upcomingBat
              screen" on a wide desktop monitor. Flex-wrap lets each card
              take its own natural width and wrap only once there's
              actually enough content to need it. */
-          <div className="flex flex-wrap gap-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {availableExams.map((exam) => (
               <ExamCard key={exam.examId} exam={exam} now={now} onEnter={() => router.push(`/student/exam/${exam.examId}?batch=${exam.batchId}`)} />
             ))}
@@ -206,37 +208,57 @@ function ExamCard({ exam, now, onEnter }: { exam: AvailableExam; now: Date; onEn
   const endsAt = new Date(exam.batchEndsAt);
   const isOpen = exam.windowState ? exam.windowState === "open" : now >= startsAt && now <= endsAt;
   const isPast = exam.windowState ? exam.windowState === "ended" : now > endsAt;
+  const closing = exam.staysOpen
+    ? "Open until your teacher closes it"
+    : `Closes ${endsAt.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
 
   return (
-    <div className="flex w-full flex-col rounded-lg border border-black/5 bg-white p-4.5 shadow-card transition-shadow duration-200 hover:shadow-card-hover dark:border-white/10 dark:bg-[#1A1C20] sm:w-[320px]">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="rounded-full bg-cream-100 px-2.5 py-1 text-[11px] font-semibold text-crimson-700 dark:bg-crimson-600/15 dark:text-crimson-500">{exam.subjectName}</span>
-        <span className="flex items-center gap-1 text-[11.5px] text-ink/45 dark:text-white/45">
-          <Clock size={12} /> {exam.durationMinutes} min
-        </span>
+    <div className="group flex w-full flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-card-hover dark:border-white/10 dark:bg-[#1A1C20]">
+      <div className="h-1.5 bg-gradient-to-r from-crimson-500 to-crimson-700" />
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate rounded-full bg-crimson-50 px-3 py-1 text-[11.5px] font-semibold text-crimson-700 dark:bg-crimson-600/15 dark:text-crimson-500">{exam.subjectName}</span>
+          {isOpen && !isPast && (
+            <span className="flex shrink-0 items-center gap-1.5 text-[11.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500/60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" /></span>
+              Open now
+            </span>
+          )}
+        </div>
+
+        <h3 className="mt-3.5 font-display text-[18px] font-semibold leading-snug text-ink dark:text-white">{exam.title}</h3>
+        <p className="mt-0.5 text-[12.5px] text-ink/50 dark:text-white/50">{exam.batchLabel}</p>
+
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-black/5 pt-4 dark:border-white/10">
+          <div>
+            <dt className="text-[11px] uppercase tracking-wide text-ink/40 dark:text-white/40">Time allowed</dt>
+            <dd className="mt-0.5 flex items-center gap-1.5 text-[13.5px] font-medium text-ink dark:text-white"><Clock size={13} className="text-ink/40 dark:text-white/40" /> {exam.durationMinutes} min</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] uppercase tracking-wide text-ink/40 dark:text-white/40">{isOpen ? "Window" : "Opens"}</dt>
+            <dd className="mt-0.5 text-[12.5px] font-medium leading-snug text-ink dark:text-white">{isOpen ? closing : formatWhen(exam.batchStartsAt, now)}</dd>
+          </div>
+        </dl>
+
+        <div className="mt-5 flex-1" />
+
+        {isPast ? (
+          <div className="flex items-center justify-center gap-1.5 rounded-lg bg-background-muted px-3 py-3 text-[12.5px] font-medium text-ink/50 dark:bg-white/5 dark:text-white/50">
+            <Lock size={14} /> This sitting is closed
+          </div>
+        ) : isOpen ? (
+          <button
+            onClick={onEnter}
+            className="flex items-center justify-center gap-1.5 rounded-lg bg-crimson-600 py-3 text-[14px] font-semibold text-on-crimson shadow-sm transition-colors duration-200 hover:bg-crimson-700"
+          >
+            {exam.alreadyInProgress ? "Resume exam" : "Enter exam"} <ChevronRight size={16} className="transition-transform group-hover:translate-x-0.5" />
+          </button>
+        ) : (
+          <div className="flex items-center justify-center gap-1.5 rounded-lg bg-background-muted px-3 py-3 text-[12.5px] font-medium text-ink/50 dark:bg-white/5 dark:text-white/50">
+            <Clock size={14} /> Not open yet
+          </div>
+        )}
       </div>
-
-      <p className="text-[14.5px] font-semibold text-ink dark:text-white">{exam.title}</p>
-      <p className="mt-0.5 text-[12px] text-ink/50 dark:text-white/50">{exam.batchLabel}</p>
-
-      <div className="mt-4 flex-1" />
-
-      {isPast ? (
-        <div className="flex items-center gap-1.5 rounded-md bg-background-muted px-3 py-2 text-[12px] font-medium text-ink/50 dark:bg-white/5 dark:text-white/50">
-          <Lock size={13} /> Batch window closed
-        </div>
-      ) : isOpen ? (
-        <button
-          onClick={onEnter}
-          className="flex items-center justify-center gap-1.5 rounded-lg bg-crimson-600 py-2.5 text-[13px] font-semibold text-on-crimson transition-colors duration-200 hover:bg-crimson-700"
-        >
-          {exam.alreadyInProgress ? "Resume exam" : "Enter exam"} <ChevronRight size={15} />
-        </button>
-      ) : (
-        <div className="flex items-center gap-1.5 rounded-md bg-background-muted px-3 py-2 text-[12px] font-medium text-ink/50 dark:bg-white/5 dark:text-white/50">
-          <Clock size={13} /> Opens {formatWhen(exam.batchStartsAt, now)}
-        </div>
-      )}
     </div>
   );
 }

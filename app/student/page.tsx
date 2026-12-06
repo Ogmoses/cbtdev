@@ -80,6 +80,7 @@ export default function StudentHomePage() {
               batchStartsAt: b.starts_at,
               batchEndsAt: b.ends_at,
               windowState: "open",
+              staysOpen: !!b.stays_open,
               alreadyInProgress: status === "active",
             });
           } else if (state === "upcoming") {

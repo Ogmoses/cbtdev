@@ -429,55 +429,60 @@ export default function ExamBuilder({ subjects, classes, terms, questionBank, st
       {/* ---------- Batches ---------- */}
       <SectionCard title="Lab batches" subtitle="Time windows students can sit this exam in" className="mt-5">
         <div className="space-y-3">
-          {form.batches.map((b) => (
-            <div key={b.id} className="grid grid-cols-1 gap-2.5 rounded-lg border border-black/5 dark:border-white/10 p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end">
-              <TextField label="Label" value={b.label} onChange={(v) => updateBatch(b.id, { label: v })} />
-              <TextField label="Starts" value={b.startsAt} onChange={(v) => updateBatchStart(b.id, v)} type="datetime-local" />
-              <div>
-                <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Ends</span>
-                <p className="rounded-lg border border-black/10 dark:border-white/15 bg-background-muted dark:bg-white/5 px-3 py-2.5 text-[13px] text-ink/60 dark:text-white/60">
-                  {!b.startsAt ? "Set a start time" : b.staysOpen ? "Open until you close it" : `${formatEndsAt(b.endsAt)}`}
-                </p>
-                <label className="mt-1.5 block text-[11.5px] text-ink/60 dark:text-white/60">
-                  Keep the window open
-                  <select
-                    value={b.staysOpen ? "open" : b.windowMinutes == null ? "duration" : [60, 120, 1440].includes(b.windowMinutes) ? String(b.windowMinutes) : "custom"}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === "open") return updateBatch(b.id, { staysOpen: true });
-                      const mins = v === "duration" ? undefined : v === "custom" ? (b.windowMinutes ?? 180) : Number(v);
-                      updateBatch(b.id, { staysOpen: false, windowMinutes: mins, endsAt: b.startsAt ? addMinutes(b.startsAt, mins ?? form.durationMinutes) : b.endsAt });
-                    }}
-                    className="mt-1 w-full rounded-lg border border-black/10 bg-white px-2.5 py-2 text-[12.5px] text-ink dark:border-white/15 dark:bg-white/5 dark:text-white"
-                  >
-                    <option value="duration">Only for the exam time ({form.durationMinutes} min)</option>
-                    <option value="60">For 1 hour</option>
-                    <option value="120">For 2 hours</option>
-                    <option value="1440">For 1 day</option>
-                    <option value="custom">Custom length…</option>
-                    <option value="open">Until I close it</option>
-                  </select>
-                </label>
-                {!b.staysOpen && b.windowMinutes != null && ![60, 120, 1440].includes(b.windowMinutes) && (
-                  <label className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-ink/60 dark:text-white/60">
-                    Hours open
-                    <input
-                      type="number" min={0.25} step={0.25} value={+(b.windowMinutes / 60).toFixed(2)}
-                      onChange={(e) => { const mins = Math.max(15, Math.round(Number(e.target.value) * 60)); updateBatch(b.id, { windowMinutes: mins, endsAt: b.startsAt ? addMinutes(b.startsAt, mins) : b.endsAt }); }}
-                      className="w-20 rounded-lg border border-black/10 bg-white px-2 py-1 text-[12.5px] dark:border-white/15 dark:bg-white/5"
-                    />
+          {form.batches.map((b, i) => {
+            const mode = b.staysOpen ? "open" : b.windowMinutes == null ? "duration" : [60, 120, 1440].includes(b.windowMinutes) ? String(b.windowMinutes) : "custom";
+            return (
+              <div key={b.id} className="rounded-xl border border-black/5 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="rounded-full bg-crimson-50 px-2.5 py-1 text-[11.5px] font-semibold text-crimson-700 dark:bg-crimson-600/15 dark:text-crimson-500">Batch {i + 1}</span>
+                  <button onClick={() => removeBatch(b.id)} aria-label="Remove batch" className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12px] text-ink/45 hover:bg-crimson-50 hover:text-crimson-700 dark:text-white/45 dark:hover:bg-crimson-600/15 dark:hover:text-crimson-500">
+                    <Trash2 size={14} /> Remove
+                  </button>
+                </div>
+                <div className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
+                  <TextField label="Label" value={b.label} onChange={(v) => updateBatch(b.id, { label: v })} />
+                  <TextField label="Lab room" value={b.labRoom ?? ""} onChange={(v) => updateBatch(b.id, { labRoom: v })} placeholder="Optional" />
+                  <TextField label="Starts" value={b.startsAt} onChange={(v) => updateBatchStart(b.id, v)} type="datetime-local" />
+                  <label className="block">
+                    <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Keep the window open</span>
+                    <select
+                      value={mode}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v === "open") return updateBatch(b.id, { staysOpen: true });
+                        const mins = v === "duration" ? undefined : v === "custom" ? (b.windowMinutes ?? 180) : Number(v);
+                        updateBatch(b.id, { staysOpen: false, windowMinutes: mins, endsAt: b.startsAt ? addMinutes(b.startsAt, mins ?? form.durationMinutes) : b.endsAt });
+                      }}
+                      className="w-full rounded-lg border border-black/10 bg-white px-3 py-2.5 text-[13px] text-ink outline-none focus:border-crimson-500 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                    >
+                      <option value="duration">Only for the exam time ({form.durationMinutes} min)</option>
+                      <option value="60">For 1 hour</option>
+                      <option value="120">For 2 hours</option>
+                      <option value="1440">For 1 day</option>
+                      <option value="custom">Custom length…</option>
+                      <option value="open">Until I close it</option>
+                    </select>
                   </label>
-                )}
-                <p className="mt-0.5 text-[11px] leading-snug text-ink/40 dark:text-white/40">
-                  Each student still gets {form.durationMinutes} min from the moment they start.
-                </p>
+                  {mode === "custom" && (
+                    <label className="block sm:col-start-2">
+                      <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Hours open</span>
+                      <input
+                        type="number" min={0.25} step={0.25} value={+((b.windowMinutes ?? 180) / 60).toFixed(2)}
+                        onChange={(e) => { const mins = Math.max(15, Math.round(Number(e.target.value) * 60)); updateBatch(b.id, { windowMinutes: mins, endsAt: b.startsAt ? addMinutes(b.startsAt, mins) : b.endsAt }); }}
+                        className="w-full rounded-lg border border-black/10 bg-white px-3 py-2.5 text-[13px] outline-none focus:border-crimson-500 dark:border-white/15 dark:bg-white/5"
+                      />
+                    </label>
+                  )}
+                </div>
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-background-muted px-3 py-2.5 text-[12.5px] dark:bg-white/5">
+                  <span className="font-medium text-ink/70 dark:text-white/70">
+                    {!b.startsAt ? "Set a start time to see when this closes" : b.staysOpen ? "Open until you close it" : `Closes ${formatEndsAt(b.endsAt)}`}
+                  </span>
+                  <span className="text-ink/45 dark:text-white/45">Each student gets {form.durationMinutes} min from the moment they start</span>
+                </div>
               </div>
-              <TextField label="Lab room" value={b.labRoom ?? ""} onChange={(v) => updateBatch(b.id, { labRoom: v })} placeholder="Optional" />
-              <button onClick={() => removeBatch(b.id)} className="flex items-center justify-center rounded-lg border border-black/10 dark:border-white/15 p-2.5 text-ink/40 dark:text-white/40 hover:bg-crimson-50 dark:hover:bg-crimson-600/15 hover:text-crimson-700 dark:hover:text-crimson-500">
-                <Trash2 size={15} />
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
         <button
           onClick={addBatch}
