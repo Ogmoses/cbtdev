@@ -29,22 +29,23 @@ export default function BatchWindowControls({ sittings: initial }: { sittings: S
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const act = async (id: string, action: "close" | "reopen" | "add_class") => {
+  const [custom, setCustom] = useState<Record<string, string>>({});
+  const act = async (id: string, action: "close" | "reopen" | "extend" | "open_ended" | "add_class", minutes?: number) => {
     setBusy(`${id}:${action}`);
     setMessage(null);
     try {
       const res = await fetch("/api/teacher/batch-window", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ batchId: id, action }),
+        body: JSON.stringify({ batchId: id, action, minutes }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
       if (action === "add_class") {
         setMessage({ ok: true, text: data.added > 0 ? `Added ${data.added} student${data.added === 1 ? "" : "s"} from the class to this sitting.` : "Everyone in the class is already in a sitting." });
       } else {
-        setSittings((rows) => rows.map((r) => (r.id === id ? { ...r, stays_open: data.stays_open, closed_at: data.closed_at } : r)));
-        setMessage({ ok: true, text: action === "close" ? "Sitting closed. Anyone already writing can finish their own time." : "Sitting reopened." });
+        setSittings((rows) => rows.map((r) => (r.id === id ? { ...r, stays_open: data.stays_open, closed_at: data.closed_at, ends_at: data.ends_at ?? r.ends_at } : r)));
+        setMessage({ ok: true, text: action === "close" ? "Sitting closed. Anyone already writing can finish their own time." : action === "extend" ? "Window extended." : action === "open_ended" ? "This sitting now stays open until you close it." : "Sitting reopened." });
       }
     } catch (err) {
       setMessage({ ok: false, text: err instanceof Error ? err.message : "Something went wrong." });
@@ -87,6 +88,25 @@ export default function BatchWindowControls({ sittings: initial }: { sittings: S
                   <button onClick={() => act(s.id, "close")} disabled={busy !== null} className="flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-1.5 text-[12.5px] font-medium text-ink/70 hover:bg-background-muted disabled:opacity-60 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/5">
                     {closing ? <Loader2 size={13} className="animate-spin" /> : <Lock size={13} />} Close now
                   </button>
+                )}
+                <select
+                  value=""
+                  disabled={busy !== null}
+                  onChange={(e) => e.target.value && act(s.id, "extend", Number(e.target.value))}
+                  className="rounded-lg border border-black/10 bg-white px-2 py-1.5 text-[12.5px] text-ink/70 dark:border-white/15 dark:bg-white/5 dark:text-white/70"
+                >
+                  <option value="">Extend by…</option>
+                  <option value="30">30 minutes</option>
+                  <option value="60">1 hour</option>
+                  <option value="120">2 hours</option>
+                  <option value="1440">1 day</option>
+                </select>
+                <span className="flex items-center gap-1">
+                  <input type="number" min={0.25} step={0.25} placeholder="hrs" value={custom[s.id] ?? ""} onChange={(e) => setCustom((c) => ({ ...c, [s.id]: e.target.value }))} className="w-16 rounded-lg border border-black/10 bg-white px-2 py-1.5 text-[12.5px] dark:border-white/15 dark:bg-white/5" />
+                  <button onClick={() => { const h = Number(custom[s.id]); if (h > 0) act(s.id, "extend", Math.round(h * 60)); }} disabled={busy !== null} className="rounded-lg border border-black/10 px-2.5 py-1.5 text-[12.5px] font-medium text-ink/70 hover:bg-background-muted disabled:opacity-60 dark:border-white/15 dark:text-white/70">Add hours</button>
+                </span>
+                {!s.stays_open && state !== "ended" && (
+                  <button onClick={() => act(s.id, "open_ended")} disabled={busy !== null} className="rounded-lg border border-black/10 px-3 py-1.5 text-[12.5px] font-medium text-ink/70 hover:bg-background-muted disabled:opacity-60 dark:border-white/15 dark:text-white/70">Keep open until I close it</button>
                 )}
                 <button onClick={() => act(s.id, "add_class")} disabled={busy !== null} className="flex items-center gap-1.5 rounded-lg border border-black/10 px-3 py-1.5 text-[12.5px] font-medium text-ink/70 hover:bg-background-muted disabled:opacity-60 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/5">
                   {adding ? <Loader2 size={13} className="animate-spin" /> : <Users size={13} />} Add whole class

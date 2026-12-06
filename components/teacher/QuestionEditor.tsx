@@ -8,6 +8,7 @@
  *   <QuestionEditor key={editing?.id ?? "new"} initial={editing} ... />
  */
 
+import MathPalette from "@/components/teacher/MathPalette";
 import { useRef, useState } from "react";
 import { Plus, Trash2, ImagePlus, X, Loader2, Check } from "lucide-react";
 import MathText from "@/components/common/MathText";
@@ -54,6 +55,17 @@ export default function QuestionEditor({ initial, subjects, classes, defaultSubj
   const [topic, setTopic] = useState(initial?.topic ?? "");
   const [type, setType] = useState<QuestionType>(initial?.type ?? "multiple_choice");
   const [prompt, setPrompt] = useState(initial?.prompt ?? "");
+  /** Puts a symbol or formula from the maths palette into the question at the cursor. */
+  const insertIntoQuestion = (text: string) => {
+    const el = promptRef.current;
+    const start = el?.selectionStart ?? prompt.length;
+    const end = el?.selectionEnd ?? prompt.length;
+    setPrompt(prompt.slice(0, start) + text + prompt.slice(end));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + text.length, start + text.length);
+    });
+  };
   const [points, setPoints] = useState(initial?.points ?? 1);
   const [imageUrl, setImageUrl] = useState<string | null>(initial?.imageUrl ?? null);
   const [options, setOptions] = useState<QuestionOption[]>(initial?.options ?? blankOptionsFor(type));
@@ -251,7 +263,8 @@ export default function QuestionEditor({ initial, subjects, classes, defaultSubj
           </div>
 
           <label className="block">
-            <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Prompt</span>
+            <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Question</span>
+            <MathPalette onInsert={insertIntoQuestion} />
             <textarea
               ref={promptRef}
               value={prompt}

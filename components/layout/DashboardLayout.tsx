@@ -31,7 +31,7 @@ export default function DashboardLayout({
     <div className="flex min-h-screen bg-background-muted dark:bg-[#101114]">
       <Sidebar role={role} userName={userName} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
-      <div className="flex min-h-screen flex-1 flex-col">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-[72px]">
         <ConnectionBanner />
         <Navbar
           role={role}

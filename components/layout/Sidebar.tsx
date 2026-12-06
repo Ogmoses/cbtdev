@@ -79,7 +79,10 @@ interface SidebarProps {
   onClose: () => void;
 }
 
-function SidebarContent({ role, userName, onNavigate }: { role: Role; userName: string; onNavigate?: () => void }) {
+/** In the desktop rail, labels stay invisible until the rail opens on hover. */
+const RAIL_HIDE = "opacity-0 transition-opacity duration-150 group-hover/rail:opacity-100";
+
+function SidebarContent({ role, userName, onNavigate, rail = false }: { role: Role; userName: string; onNavigate?: () => void; rail?: boolean }) {
   const pathname = usePathname();
   const items = NAV_BY_ROLE[role];
 
@@ -107,7 +110,7 @@ function SidebarContent({ role, userName, onNavigate }: { role: Role; userName: 
 
   return (
     <div className="flex h-full flex-col bg-white dark:bg-[#16181C]">
-      <div className="flex items-center gap-2.5 px-5 py-5">
+      <div className="flex items-center gap-2.5 px-[18px] py-5">
         {school.logoUrl ? (
           <img src={school.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
         ) : (
@@ -115,7 +118,7 @@ function SidebarContent({ role, userName, onNavigate }: { role: Role; userName: 
             <School size={18} strokeWidth={2.25} />
           </div>
         )}
-        <div className="min-w-0 leading-tight">
+        <div className={`min-w-0 leading-tight ${rail ? RAIL_HIDE : ""}`}>
           <p className="font-display text-[13.5px] font-semibold leading-snug text-ink dark:text-white">{school.name}</p>
           {school.motto && <p className="truncate text-[11px] text-ink/50 dark:text-white/50">{school.motto}</p>}
         </div>
@@ -143,10 +146,10 @@ function SidebarContent({ role, userName, onNavigate }: { role: Role; userName: 
                 />
               )}
               <Icon size={18} strokeWidth={2} className={active ? "text-crimson-600 dark:text-crimson-500" : "text-ink/40 group-hover:text-ink/70 dark:text-white/40 dark:group-hover:text-white/70"} />
-              <span>{label}</span>
+              <span className={`whitespace-nowrap ${rail ? RAIL_HIDE : ""}`}>{label}</span>
               {href.endsWith("/support") && supportCount > 0 && (
                 <span
-                  className="ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full bg-crimson-600 px-1.5 text-[10.5px] font-semibold leading-none text-on-crimson"
+                  className={`${rail ? "hidden group-hover/rail:flex" : "flex"} ml-auto h-5 min-w-[20px] items-center justify-center rounded-full bg-crimson-600 px-1.5 text-[10.5px] font-semibold leading-none text-on-crimson`}
                   aria-label={`${supportCount} need attention`}
                 >
                   {supportCount > 9 ? "9+" : supportCount}
@@ -157,7 +160,7 @@ function SidebarContent({ role, userName, onNavigate }: { role: Role; userName: 
         })}
       </nav>
 
-      <div className="border-t border-black/5 px-5 py-4 dark:border-white/10">
+      <div className={`whitespace-nowrap border-t border-black/5 px-5 py-4 dark:border-white/10 ${rail ? RAIL_HIDE : ""}`}>
         <p className="text-[11px] uppercase tracking-wide text-ink/40 dark:text-white/40">Signed in as</p>
         <p className="mt-0.5 truncate text-[13px] font-medium text-ink dark:text-white">{userName}</p>
       </div>
@@ -168,9 +171,11 @@ function SidebarContent({ role, userName, onNavigate }: { role: Role; userName: 
 export default function Sidebar({ role, userName, open, onClose }: SidebarProps) {
   return (
     <>
-      {/* Desktop: static sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-black/5 dark:border-white/10 lg:block">
-        <SidebarContent role={role} userName={userName} />
+      {/* Desktop: a slim icon rail floating over the page; it opens on hover and collapses again when the pointer leaves */}
+      <aside className="group/rail fixed inset-y-0 left-0 z-40 hidden w-[72px] overflow-hidden border-r border-black/5 bg-white transition-[width,box-shadow] duration-200 ease-out hover:w-64 hover:shadow-card-hover dark:border-white/10 dark:bg-[#16181C] lg:block">
+        <div className="h-full w-64">
+          <SidebarContent role={role} userName={userName} rail />
+        </div>
       </aside>
 
       {/* Mobile: slide-over drawer */}

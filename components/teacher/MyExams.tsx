@@ -17,8 +17,9 @@
  * just hides it from the active lists without touching their data.
  */
 
+import SittingsDialog from "@/components/teacher/SittingsDialog";
 import { useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, Archive, Users, Loader2, FileEdit, CalendarClock, CheckCircle2, Copy } from "lucide-react";
+import { Plus, Pencil, Trash2, Archive, Users, Loader2, FileEdit, CalendarClock, CheckCircle2, Copy, Clock } from "lucide-react";
 import type { ClassOption } from "./types";
 
 export type ExamListStatus = "draft" | "published" | "archived";
@@ -51,11 +52,12 @@ interface MyExamsProps {
   onArchive: (examId: string) => Promise<void>;
 }
 
-function ExamRow({ exam, onEdit, onReuse, onViewRoster, onRequestDelete }: {
+function ExamRow({ exam, onEdit, onReuse, onViewRoster, onSittings, onRequestDelete }: {
   exam: ExamListItem;
   onEdit: () => void;
   onReuse: () => void;
   onViewRoster: () => void;
+  onSittings: () => void;
   onRequestDelete: () => void;
 }) {
   return (
@@ -76,6 +78,15 @@ function ExamRow({ exam, onEdit, onReuse, onViewRoster, onRequestDelete }: {
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
+        {exam.status === "published" && (
+          <button
+            onClick={onSittings}
+            className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium text-ink/60 dark:text-white/60 hover:bg-background-muted dark:hover:bg-white/5"
+            title="Close, reopen or extend the exam window"
+          >
+            <Clock size={14} /> Window
+          </button>
+        )}
         {exam.status === "published" && (
           <button
             onClick={onViewRoster}
@@ -112,6 +123,7 @@ function Section({ title, icon: Icon, exams, emptyHint, ...rowProps }: {
   onEdit: (id: string) => void;
   onReuse: (id: string) => void;
   onViewRoster: (id: string) => void;
+  onSittings: (id: string, title: string) => void;
   onRequestDelete: (exam: ExamListItem) => void;
 }) {
   if (exams.length === 0) return null;
@@ -128,6 +140,7 @@ function Section({ title, icon: Icon, exams, emptyHint, ...rowProps }: {
             onEdit={() => rowProps.onEdit(exam.id)}
             onReuse={() => rowProps.onReuse(exam.id)}
             onViewRoster={() => rowProps.onViewRoster(exam.id)}
+            onSittings={() => rowProps.onSittings(exam.id, exam.title)}
             onRequestDelete={() => rowProps.onRequestDelete(exam)}
           />
         ))}
@@ -168,7 +181,8 @@ export default function MyExams({ exams, classes, onNew, onEdit, onReuse, onView
     }
   };
 
-  const rowProps = { onEdit, onReuse, onViewRoster, onRequestDelete: setConfirmTarget };
+  const [sittingsFor, setSittingsFor] = useState<{ id: string; title: string } | null>(null);
+  const rowProps = { onEdit, onReuse, onViewRoster, onSittings: (id: string, title: string) => setSittingsFor({ id, title }), onRequestDelete: setConfirmTarget };
 
   return (
     <div className="pb-10">
@@ -246,6 +260,7 @@ export default function MyExams({ exams, classes, onNew, onEdit, onReuse, onView
           </div>
         </div>
       )}
+      {sittingsFor && <SittingsDialog examId={sittingsFor.id} title={sittingsFor.title} onClose={() => setSittingsFor(null)} />}
     </div>
   );
 }
