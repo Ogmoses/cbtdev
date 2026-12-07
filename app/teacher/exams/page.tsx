@@ -232,6 +232,7 @@ export default function MyExamsPage() {
         <>
           {error && <p className="mb-4 rounded-lg bg-crimson-50 px-3.5 py-2.5 text-[13px] text-crimson-700">{error}</p>}
           <MyExams
+            onRefresh={load}
             exams={exams}
             classes={classes}
             onNew={() => router.push("/teacher/exams/new")}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCallerContext } from "@/lib/auth/callerContext";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { gradeObjectiveAnswers, sumAwardedPoints, type GradableQuestion, type SubmittedAnswer } from "@/lib/grading";
+import { gradeObjectiveAnswers, computeGradeLetter, sumAwardedPoints, type GradableQuestion, type SubmittedAnswer } from "@/lib/grading";
 import type { AnswersMap } from "@/components/exam/ExamInterface";
 import { SESSION_GRACE_MS } from "@/lib/batchWindow";
 
@@ -101,6 +101,14 @@ export async function POST(req: NextRequest) {
   // ---- Close the session and write the (possibly provisional) result ----
   await admin.from("student_exam_sessions").update({ status: "submitted", submitted_at: new Date().toISOString() }).eq("id", sessionId);
 
+  // Objective-only exams are complete the moment they are submitted, so their grade can be saved straight away.
+  // (Exams with theory get theirs when the teacher finishes marking, in /api/student-answers/grade.)
+  let gradeLetter: string | null = null;
+  if (!hasPendingTheory && maxScore > 0) {
+    const { data: scaleRows } = await admin.from("grading_scale").select("min_score, max_score, grade_letter").eq("school_id", ctx.schoolId);
+    gradeLetter = computeGradeLetter(Math.round((objectiveScore / maxScore) * 100), (scaleRows ?? []).map((r) => ({ minScore: r.min_score, maxScore: r.max_score, gradeLetter: r.grade_letter })));
+  }
+
   await admin.from("results").upsert(
     {
       school_id: ctx.schoolId,
@@ -110,6 +118,7 @@ export async function POST(req: NextRequest) {
       objective_score: objectiveScore,
       theory_score: 0, // filled in by /api/student-answers/grade once theory answers are marked
       total_score: objectiveScore,
+      grade_letter: gradeLetter,
       published: false,
     },
     { onConflict: "student_id,exam_id" }

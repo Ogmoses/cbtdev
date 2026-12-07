@@ -24,7 +24,7 @@ function fmt(iso: string) {
  * Sitting controls that stay available even after students have been assigned or have started (when the exam's
  * schedule itself is locked): close a sitting, reopen it, or add the rest of the class to it.
  */
-export default function BatchWindowControls({ sittings: initial }: { sittings: SittingRow[] }) {
+export default function BatchWindowControls({ sittings: initial, onChanged }: { sittings: SittingRow[]; onChanged?: () => void }) {
   const [sittings, setSittings] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -41,6 +41,7 @@ export default function BatchWindowControls({ sittings: initial }: { sittings: S
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+      onChanged?.(); // let the page behind (My exams) reload so its tags and sections update at once
       if (action === "add_class") {
         setMessage({ ok: true, text: data.added > 0 ? `Added ${data.added} student${data.added === 1 ? "" : "s"} from the class to this sitting.` : "Everyone in the class is already in a sitting." });
       } else {

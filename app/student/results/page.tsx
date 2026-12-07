@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuthUser, signOutAndRedirect } from "@/lib/useAuthUser";
 import { fetchExamMaxScores } from "@/lib/reportCard";
 import { markSeen } from "@/lib/notificationSeen";
+import { fetchGradeBands, gradeFor } from "@/lib/gradeFallback";
 
 /** Used only if the school's own timezone can't be read. */
 const FALLBACK_TIMEZONE = "Africa/Lagos";
@@ -61,6 +62,7 @@ export default function StudentResultsPage() {
 
       const examIds = [...new Set((data ?? []).map((r) => r.exam_id))];
       const maxScores = await fetchExamMaxScores(supabase, examIds);
+      const bands = await fetchGradeBands(supabase);
 
       // When each exam was handed in (one sitting per student per exam), and the school's own timezone to show it in.
       const [{ data: sittings }, { data: schoolId }] = await Promise.all([
@@ -80,7 +82,7 @@ export default function StudentResultsPage() {
           termName: r.exams?.terms?.name ?? "",
           totalScore: r.total_score,
           maxScore: maxScores.get(r.exam_id) ?? 0,
-          gradeLetter: r.grade_letter,
+          gradeLetter: gradeFor(r.grade_letter, r.total_score, maxScores.get(r.exam_id) ?? 0, bands),
           submittedAt: submittedAt.get(r.exam_id) ?? null,
         }));
       // newest submission first; anything without a time goes last

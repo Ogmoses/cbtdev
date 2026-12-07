@@ -44,6 +44,8 @@ export interface ExamListItem {
 }
 
 interface MyExamsProps {
+  /** Reloads the list (called after a window is closed, reopened or extended). */
+  onRefresh?: () => void;
   exams: ExamListItem[];
   classes: ClassOption[];
   onNew: () => void;
@@ -167,7 +169,7 @@ function Section({ title, icon: Icon, exams, emptyHint, ...rowProps }: {
   );
 }
 
-export default function MyExams({ exams, classes, onNew, onEdit, onReuse, onViewRoster, onDelete, onArchive }: MyExamsProps) {
+export default function MyExams({ onRefresh, exams, classes, onNew, onEdit, onReuse, onViewRoster, onDelete, onArchive }: MyExamsProps) {
   const [classFilter, setClassFilter] = useState<string>("all");
   const [confirmTarget, setConfirmTarget] = useState<ExamListItem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -281,7 +283,7 @@ export default function MyExams({ exams, classes, onNew, onEdit, onReuse, onView
           </div>
         </div>
       )}
-      {sittingsFor && <SittingsDialog examId={sittingsFor.id} title={sittingsFor.title} onClose={() => setSittingsFor(null)} />}
+      {sittingsFor && <SittingsDialog examId={sittingsFor.id} title={sittingsFor.title} onClose={() => setSittingsFor(null)} onChanged={onRefresh} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchGradeBands, gradeFor } from "@/lib/gradeFallback";
 import { batchState } from "@/lib/batchWindow";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -96,6 +97,7 @@ export default function StudentHomePage() {
 
         const examIds = [...new Set((resultRows ?? []).map((r) => r.exam_id))];
         const maxScores = await fetchExamMaxScores(supabase, examIds);
+        const bands = await fetchGradeBands(supabase);
 
         if (cancelled) return;
         setAvailableExams(available);
@@ -108,7 +110,7 @@ export default function StudentHomePage() {
             termName: r.exams?.terms?.name ?? "",
             totalScore: r.total_score,
             maxScore: maxScores.get(r.exam_id) ?? 0,
-            gradeLetter: r.grade_letter,
+            gradeLetter: gradeFor(r.grade_letter, r.total_score, maxScores.get(r.exam_id) ?? 0, bands),
             takenAt: new Date().toISOString(), // `results` doesn't store a submitted-at timestamp of its own
           }))
         );

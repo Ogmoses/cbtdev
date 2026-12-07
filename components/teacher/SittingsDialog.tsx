@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import BatchWindowControls, { type SittingRow } from "@/components/teacher/BatchWindowControls";
 
 /** Opens an exam's sittings from My exams so the teacher can close, reopen or extend them. */
-export default function SittingsDialog({ examId, title, onClose }: { examId: string; title: string; onClose: () => void }) {
+export default function SittingsDialog({ examId, title, onClose, onChanged }: { examId: string; title: string; onClose: () => void; onChanged?: () => void }) {
   const [rows, setRows] = useState<SittingRow[] | null>(null);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export default function SittingsDialog({ examId, title, onClose }: { examId: str
         ) : rows.length === 0 ? (
           <p className="py-8 text-center text-[13px] text-ink/50 dark:text-white/50">This exam has no sittings yet.</p>
         ) : (
-          <BatchWindowControls sittings={rows} />
+          <BatchWindowControls sittings={rows} onChanged={onChanged} />
         )}
       </div>
     </div>

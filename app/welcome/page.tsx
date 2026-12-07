@@ -38,7 +38,12 @@ export const metadata: Metadata = {
  * App screenshots shown in the "See it in action" section. Add an entry (and drop the image in /public/landing/)
  * to show one; while this list is empty the whole section stays hidden.
  */
-const SCREENSHOTS: { src: string; alt: string; caption: string }[] = [];
+const SCREENSHOTS: { src: string; alt: string; caption: string }[] = [
+  { src: "/landing/exam-screen.jpg", alt: "The student exam screen with a timer and question map", caption: "A focused exam screen with a timer, autosave and a question map" },
+  { src: "/landing/admin-overview.jpg", alt: "The school admin overview dashboard", caption: "A clear overview for school admins" },
+  { src: "/landing/question-bank.jpg", alt: "The teacher question bank", caption: "A question bank organised by subject and class" },
+  { src: "/landing/classes-subjects.jpg", alt: "Sessions, terms, classes and subjects setup", caption: "Sessions, terms, classes and subjects in one place" },
+];
 
 const FEATURES = [
   { icon: Laptop, title: "Computer-based exams", text: "Objective, fill-in-the-blank and theory questions, taken on any computer lab or phone, with a clean exam screen for students." },
@@ -229,13 +234,18 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
       {SCREENSHOTS.length > 0 && (
         <section className="bg-background-muted dark:bg-white/[0.03]">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-            <h2 className="text-left font-display text-[24px] font-bold sm:text-[30px]">See it in action</h2>
-            <div className="mt-10 flex gap-5 overflow-x-auto pb-2 sm:justify-center">
+            <h2 className="text-left font-display text-[42px] font-extrabold leading-[1.08] tracking-tight sm:text-[56px]">See it in <span className={GRAD}>action</span></h2>
+            <div className="mt-10 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-4">
               {SCREENSHOTS.map((s) => (
-                <figure key={s.src} className="w-[220px] shrink-0 sm:w-[240px]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={s.src} alt={s.alt} loading="lazy" className="w-full rounded-2xl border border-black/10 shadow-card-hover dark:border-white/15" />
-                  <figcaption className="mt-2 text-center text-[12px] text-ink/55 dark:text-white/55">{s.caption}</figcaption>
+                <figure key={s.src} className="w-[86vw] shrink-0 snap-center sm:w-[560px] lg:w-[620px]">
+                  <div className="overflow-hidden rounded-xl border border-black/10 bg-white shadow-card-hover dark:border-white/15">
+                    <div className="flex items-center gap-1.5 border-b border-black/5 bg-background-muted px-3 py-2 dark:border-white/10 dark:bg-white/5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-crimson-300" /><span className="h-2.5 w-2.5 rounded-full bg-crimson-400" /><span className="h-2.5 w-2.5 rounded-full bg-crimson-500" />
+                    </div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.src} alt={s.alt} loading="lazy" className="block w-full" />
+                  </div>
+                  <figcaption className="mt-3 text-[15px] text-ink/60 dark:text-white/60">{s.caption}</figcaption>
                 </figure>
               ))}
             </div>
