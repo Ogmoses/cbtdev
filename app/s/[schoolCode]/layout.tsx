@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const school = await getBrandingByCodeServer(schoolCode);
   return {
     title: school?.name ? `${school.name} CBT` : "CBT Platform",
-    ...(school?.status === "active" ? { manifest: `/s/${school.code}/manifest.webmanifest` } : {}),
+    ...(school?.status === "active" ? { manifest: `/s/${school.code}/manifest.webmanifest`, icons: { apple: `/s/${school.code}/icon/180` } } : {}),
   };
 }
 

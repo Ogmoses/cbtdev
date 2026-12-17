@@ -14,7 +14,11 @@ const plusJakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "600
 export async function generateMetadata(): Promise<Metadata> {
   // A signed-in person installs THEIR school's app (its name, colour and icon); everyone else gets the platform's.
   const school = await getCurrentSchoolServer();
-  return { ...baseMetadata, manifest: school ? `/s/${school.code}/manifest.webmanifest` : "/pwa/manifest.webmanifest" };
+  return {
+    ...baseMetadata,
+    manifest: school ? `/s/${school.code}/manifest.webmanifest` : "/pwa/manifest.webmanifest",
+    icons: { apple: school ? `/s/${school.code}/icon/180` : "/pwa/icon/180" },
+  };
 }
 
 const baseMetadata: Metadata = {
