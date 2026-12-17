@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { SchoolProvider } from "@/components/SchoolProvider";
 import { getBrandingByCodeServer } from "@/lib/schoolServer";
@@ -9,7 +9,16 @@ type Params = Promise<{ schoolCode: string }>;
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { schoolCode } = await params;
   const school = await getBrandingByCodeServer(schoolCode);
-  return { title: school?.name ? `${school.name} CBT` : "CBT Platform" };
+  return {
+    title: school?.name ? `${school.name} CBT` : "CBT Platform",
+    ...(school?.status === "active" ? { manifest: `/s/${school.code}/manifest.webmanifest` } : {}),
+  };
+}
+
+export async function generateViewport({ params }: { params: Params }): Promise<Viewport> {
+  const { schoolCode } = await params;
+  const school = await getBrandingByCodeServer(schoolCode);
+  return { width: "device-width", initialScale: 1, ...(school?.status === "active" ? { themeColor: school.themeColor } : {}) };
 }
 
 /**

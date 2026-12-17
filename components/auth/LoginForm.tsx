@@ -15,6 +15,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import PoweredBy from "@/components/PoweredBy";
+import InstallBanner from "@/components/pwa/InstallBanner";
 import { usePathname } from "next/navigation";
 import { School, Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
 import { useSchoolProfile, schoolAcronym, schoolSlug } from "@/lib/useSchoolProfile";
@@ -190,6 +191,7 @@ export default function LoginForm({ onStudentLogin, onStaffLogin, school: school
         )}
       </motion.div>
 
+      <InstallBanner />
       <PoweredBy schoolCode={pathname.match(/^\/s\/([^/?#]+)/)?.[1]} />
     </div>
   );

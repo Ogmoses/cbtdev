@@ -6,6 +6,7 @@ import Sidebar, { type Role } from "./Sidebar";
 import Navbar from "./Navbar";
 import ConnectionBanner from "./ConnectionBanner";
 import AnnouncementBanner from "./AnnouncementBanner";
+import InstallBanner from "@/components/pwa/InstallBanner";
 
 interface DashboardLayoutProps {
   role: Role;
@@ -52,6 +53,7 @@ export default function DashboardLayout({
           </div>
         </main>
       </div>
+      <InstallBanner />
     </div>
   );
 }

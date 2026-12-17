@@ -92,6 +92,41 @@ Vercel has its own copy, so deployments are unaffected.
 | 029 | `edit_announcement()` — edits a live/scheduled broadcast (content, audience, schools, schedule, optional "show again") in one all-or-nothing step |
 Tests (both roll themselves back; safe on the live database): `database/tests/multi_tenant_isolation_test.sql` (33 checks) and `database/tests/command_center_isolation_test.sql` (42 checks: audit log, flags, broadcasts, support, telemetry access).
 
+### Features added in Nov–Dec 2026 (what they do, and where the code is)
+
+**Open sitting windows + a server-enforced personal timer** (migration 038)
+- A batch ("sitting") can close at a set time, stay open for 1 h / 2 h / 1 day / a custom length, or stay open until the teacher closes it. The window rule lives in one place: `lib/batchWindow.ts` (`batchState`).
+- A student's own finishing time is `student_exam_sessions.deadline_at` (start + duration), set in `app/api/exam-sessions/start/route.ts`, which returns `secondsLeft`. Refreshing or switching computers no longer restarts the clock; `answers` and `submit` reject changes after the deadline (+60 s grace).
+- The window only gates STARTING an exam. Someone already mid-exam finishes their own timer even if the window closes. The exam screen auto-submits at 0:00.
+- Teachers: `components/teacher/BatchWindowControls.tsx` + `SittingsDialog.tsx` (the "Window" button on My exams) call `app/api/teacher/batch-window/route.ts` (close, reopen, extend, keep open until closed, add whole class). My exams reloads after each change.
+- My exams tags and sections: a "Window open / Opens later / Window closed" tag on each exam; **Ongoing** = a window is open and at least one student has started; **Completed** only once every window is closed or has run out.
+- Review of answers unlocks once every sitting has ended or been closed. Known limitation: the teacher/admin schedule overviews still show the nominal end (start + duration) for open-ended batches.
+
+**Student bell, photo, results**
+- Bell dot clears once seen: `notification_seen` (036), `app/api/notifications/seen/route.ts`, `lib/notificationSeen.ts`, `lib/useActionItems.ts`. "Recent results" counts from `results.published_at` (037, set by a trigger).
+- Passport photo shows on the student profile and top bar: `app/api/account/photo/route.ts` (signed link, own photo only) + `lib/useMyPhoto.ts`.
+- Past Results shows the submission date/time in the school's timezone (`schools.timezone`, 035; only the platform owner can change it, in the owner console: `app/api/owner/schools/timezone/route.ts`).
+- Teacher profile shows the Teacher ID (`users.staff_id`).
+- Grades: `results.grade_letter` is now saved when an objective-only exam is submitted (theory exams get theirs when marking finishes). `lib/gradeFallback.ts` works the grade out for display if none is stored. In Dec 2026 a one-time data update (not a migration) filled the grade for all 372 existing results from each school's own grading scale.
+
+**Public landing page (`/welcome`)**
+- `app/welcome/page.tsx`, animations in `components/landing/Motion.tsx`, live totals (counts only, cached 10 min) in `lib/publicStats.ts`.
+- Reached from "Powered By cbtdev.vercel.app" under the sign-in card (`components/PoweredBy.tsx`, used by `LoginForm`); `/` still redirects to `/login`.
+- Colour: a signed-in school uses its own theme; arriving from a school's sign-in page (`/welcome?s=<code>`) uses that school's colour; everyone else gets vivid yellow (`#FFC400`). One colour plus a shade for gradients, all through the theme tokens.
+- Screenshots: put images in `public/landing/` and list them in the `SCREENSHOTS` array in the page. Blocked during maintenance mode like the rest of the app.
+
+**Interface**
+- Desktop sidebar is a floating icon rail that opens on hover (`components/layout/Sidebar.tsx`, `DashboardLayout.tsx`). The top bar stays put on scroll (fix: `overflow-x: clip` in `app/globals.css`; `hidden` had made the body a scroll container and broke `position: sticky`).
+- Question editor: field is labelled "Question" and has a searchable maths symbols/formulas panel (`components/teacher/MathPalette.tsx`).
+- Student exam card (`components/student/ExamLaunchpad.tsx`) and the teacher batch scheduler (`components/teacher/ExamBuilder.tsx`) were redesigned.
+- App icon in the UI is the lucide `School` icon (was `Waves`).
+
+**Installable app (PWA), desktop first**
+- Each school installs as its own app: `/s/<code>/manifest.webmanifest` (name, theme colour, start page) and `/s/<code>/icon/192|512|maskable` (the school's logo on its colour, or its initials if there is no usable PNG/JPG/WebP logo; SVG logos fall back to initials). Code: `app/s/[schoolCode]/manifest.webmanifest/route.ts`, `app/s/[schoolCode]/icon/[size]/route.tsx`, `lib/pwaIcon.tsx`.
+- Where no school is known (generic `/login`, signed-out pages) the platform's own manifest and icon are used: `app/pwa/...`. A signed-in person gets their school's manifest automatically (`generateMetadata` in `app/layout.tsx`).
+- Install card for desktop Chrome/Edge: `components/pwa/InstallBanner.tsx` (on the sign-in page and every dashboard; hidden on small screens, once installed, and for 14 days after "Not now"). There is deliberately no iOS "Add to Home Screen" hint.
+- `public/sw.js` is a tiny service worker that caches nothing (exam pages and answers always come from the server, and deploys are never hidden behind old copies). It only shows an "You're offline" page when a page load fails. Registered by `components/pwa/RegisterSW.tsx` in production only.
+
 ### How a change gets to production
 Unzip the update over the repo (`unzip -o <zip>`), `npm run build`, `git add -A`,
 commit, `git push` — Vercel deploys on push. Apply any new migration in Supabase
