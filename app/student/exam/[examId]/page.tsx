@@ -1,10 +1,16 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Loader2, CheckCircle2 } from "lucide-react";
 import ExamInterface, { type AnswersMap, type ExamData } from "@/components/exam/ExamInterface";
 import { useAuthUser } from "@/lib/useAuthUser";
+import { createClient } from "@/lib/supabase/client";
+import { ServerClock, type ClockAnchor } from "@/lib/serverClock";
+import { deleteRecord, findActiveRecord, primeOfflineShell, purgeStale, recordKey, saveRecord } from "@/lib/examOffline";
+
+/** A network failure (as opposed to the server saying no): the answers stay on this device and are sent when the connection returns. */
+const offlineError = () => Object.assign(new Error("offline"), { offline: true as const });
 
 /** Persistent per-browser id — lets the start endpoint tell "same computer, reloading" from "different computer, trying to log in too". */
 function getDeviceFingerprint(): string {
@@ -27,7 +33,17 @@ function StudentExamContent() {
 
   const [state, setState] = useState<"loading" | "error" | "ready" | "submitted">("loading");
   const [error, setError] = useState<string | null>(null);
-  const [session, setSession] = useState<{ sessionId: string; exam: ExamData; existingAnswers: AnswersMap; secondsLeft?: number } | null>(null);
+  const [session, setSession] = useState<{
+    sessionId: string;
+    exam: ExamData;
+    existingAnswers: AnswersMap;
+    secondsLeft?: number;
+    deadlineAt?: string;
+    clockAnchor?: ClockAnchor;
+    pendingSubmit?: boolean;
+    savedName?: string;
+  } | null>(null);
+  const userIdRef = useRef<string | null>(null);
   const [submissionResult, setSubmissionResult] = useState<{
     showResultInstantly: boolean;
     allowReview: boolean;
@@ -38,6 +54,20 @@ function StudentExamContent() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      void purgeStale(); // nothing older than 24 hours is kept on this device
+      userIdRef.current = (await createClient().auth.getSession().catch(() => null))?.data.session?.user.id ?? null;
+      const userId = userIdRef.current;
+
+      // Carry on from the copy on this device (no connection, or this exam was already handed in while offline).
+      const carryOnFromDevice = async (): Promise<boolean> => {
+        const rec = userId ? await findActiveRecord(userId, params.examId) : null;
+        if (!rec || cancelled) return false;
+        const left = Math.max(0, Math.ceil((new Date(rec.deadlineAt).getTime() - new ServerClock(rec.clock).now()) / 1000));
+        setSession({ sessionId: rec.sessionId, exam: rec.exam, existingAnswers: rec.answers, secondsLeft: left, deadlineAt: rec.deadlineAt, clockAnchor: rec.clock, pendingSubmit: rec.pendingSubmit, savedName: rec.studentName });
+        setState("ready");
+        return true;
+      };
+
       try {
         const res = await fetch("/api/exam-sessions/start", {
           method: "POST",
@@ -47,17 +77,26 @@ function StudentExamContent() {
         const data = await res.json();
         if (cancelled) return;
         if (!res.ok) {
+          // e.g. "already submitted" because our offline submit actually got through: let the saved copy finish the job.
+          const rec = userId ? await findActiveRecord(userId, params.examId) : null;
+          if (rec?.pendingSubmit && (await carryOnFromDevice())) return;
           setError(data.error ?? "Couldn't start this exam.");
           setState("error");
           return;
         }
-        setSession(data);
+        const anchor: ClockAnchor = { serverMs: data.serverTime ?? Date.now(), wallMs: Date.now() };
+        setSession({ ...data, clockAnchor: anchor });
         setState("ready");
-      } catch {
-        if (!cancelled) {
-          setError("Couldn't reach the server. Check your network connection and reload.");
-          setState("error");
+        if (userId && data.deadlineAt) {
+          // Keep a copy of the running exam on this device so a dropped connection can't stop it.
+          await saveRecord({ key: recordKey(userId, params.examId, data.sessionId), userId, examId: params.examId, sessionId: data.sessionId, batchId, studentName: "", exam: data.exam, answers: data.existingAnswers ?? {}, deadlineAt: data.deadlineAt, clock: anchor, pendingSubmit: false, savedAt: Date.now() });
+          void primeOfflineShell();
         }
+      } catch {
+        if (cancelled) return;
+        if (await carryOnFromDevice()) return;
+        setError("Couldn't reach the server. Check your network connection and reload.");
+        setState("error");
       }
     })();
     return () => {
@@ -68,21 +107,44 @@ function StudentExamContent() {
 
   const handleAutoSave = async (answers: AnswersMap) => {
     if (!session) return;
-    const res = await fetch("/api/exam-sessions/answers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: session.sessionId, answers }),
-    });
-    if (!res.ok) throw new Error("Autosave failed");
+    let res: Response;
+    try {
+      res = await fetch("/api/exam-sessions/answers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: session.sessionId, answers }),
+      });
+    } catch {
+      throw offlineError();
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error ?? "Autosave failed"), { code: data.code as string | undefined });
+    return { serverTime: data.serverTime as number | undefined };
   };
+
+  /** Keeps the device copy current (answers, clock, whether a submit is waiting). Runs before every network call. */
+  const handleSnapshot = useCallback(
+    (answers: AnswersMap, clock: ClockAnchor | null, pendingSubmit: boolean) => {
+      const userId = userIdRef.current;
+      if (!session || !userId || !session.deadlineAt) return;
+      void saveRecord({ key: recordKey(userId, params.examId, session.sessionId), userId, examId: params.examId, sessionId: session.sessionId, batchId, studentName: authUser?.fullName ?? session.savedName ?? "", exam: session.exam, answers, deadlineAt: session.deadlineAt, clock: clock ?? session.clockAnchor ?? { serverMs: Date.now(), wallMs: Date.now() }, pendingSubmit, savedAt: Date.now() });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, authUser?.fullName],
+  );
 
   const handleSubmit = async (answers: AnswersMap) => {
     if (!session) return;
-    const res = await fetch("/api/exam-sessions/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: session.sessionId, answers }),
-    });
+    let res: Response;
+    try {
+      res = await fetch("/api/exam-sessions/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: session.sessionId, answers }),
+      });
+    } catch {
+      throw offlineError();
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error ?? "Couldn't submit your exam. Your answers are still saved — try again.");
@@ -91,6 +153,8 @@ function StudentExamContent() {
     // showResultInstantly correctly, but nothing here ever looked at it, so
     // every submission silently redirected the same way regardless of the
     // exam's setting.
+    // Confirmed by the server: nothing about this exam needs to stay on this device any more.
+    if (userIdRef.current) await deleteRecord(recordKey(userIdRef.current, params.examId, session.sessionId));
     setSubmissionResult({
       showResultInstantly: !!data.showResultInstantly,
       allowReview: !!data.allowReview,
@@ -159,9 +223,13 @@ function StudentExamContent() {
     <ExamInterface
       exam={session.exam}
       sessionId={session.sessionId}
-      studentName={authUser?.fullName ?? ""}
+      studentName={authUser?.fullName || session.savedName || ""}
       initialAnswers={session.existingAnswers}
       initialSecondsLeft={session.secondsLeft}
+      deadlineAt={session.deadlineAt}
+      clockAnchor={session.clockAnchor}
+      onLocalSnapshot={handleSnapshot}
+      initialPendingSubmit={session.pendingSubmit}
       onAutoSave={handleAutoSave}
       onSubmit={handleSubmit}
     />

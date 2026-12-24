@@ -3,7 +3,7 @@ import { getCallerContext } from "@/lib/auth/callerContext";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { gradeObjectiveAnswers, computeGradeLetter, sumAwardedPoints, type GradableQuestion, type SubmittedAnswer } from "@/lib/grading";
 import type { AnswersMap } from "@/components/exam/ExamInterface";
-import { SESSION_GRACE_MS } from "@/lib/batchWindow";
+import { answersAllowedNow } from "@/lib/lateAnswers";
 
 /**
  * POST /api/exam-sessions/submit
@@ -34,7 +34,25 @@ export async function POST(req: NextRequest) {
 
   const { data: session } = await admin.from("student_exam_sessions").select("id, exam_id, student_id, status, deadline_at").eq("id", sessionId).eq("school_id", ctx.schoolId).maybeSingle();
   if (!session || session.student_id !== ctx.userId) return NextResponse.json({ error: "Session not found." }, { status: 404 });
-  if (session.status !== "active") return NextResponse.json({ error: "This exam has already been submitted." }, { status: 409 });
+  if (session.status !== "active") {
+    // Idempotent: the same student sending the same submit again (for example, the first reply was lost when the
+    // connection dropped) gets the same success answer, never an error. The session id is the idempotency key.
+    const [{ data: ex }, { data: res }, { count: pendingTheory }] = await Promise.all([
+      admin.from("exams").select("show_result_instantly, allow_review, max_score").eq("id", session.exam_id).eq("school_id", ctx.schoolId).maybeSingle(),
+      admin.from("results").select("objective_score").eq("session_id", sessionId).eq("school_id", ctx.schoolId).maybeSingle(),
+      admin.from("student_answers").select("id", { count: "exact", head: true }).eq("session_id", sessionId).eq("is_auto_graded", false).is("points_awarded", null).not("free_text_answer", "is", null),
+    ]);
+    return NextResponse.json({
+      ok: true,
+      alreadySubmitted: true,
+      objectiveScore: res?.objective_score ?? 0,
+      maxScore: ex?.max_score ?? 0,
+      hasPendingTheory: (pendingTheory ?? 0) > 0,
+      showResultInstantly: !!ex?.show_result_instantly && !(pendingTheory ?? 0),
+      allowReview: !!ex?.allow_review,
+      serverTime: Date.now(),
+    });
+  }
 
   const { data: exam } = await admin.from("exams").select("show_result_instantly, allow_review").eq("id", session.exam_id).eq("school_id", ctx.schoolId).single();
 
@@ -56,9 +74,9 @@ export async function POST(req: NextRequest) {
 
   // ---- Persist the final answer set (covers anything since the last autosave tick) ----
   // Handed in long after their own deadline? Grade only what was saved in time — late edits aren't accepted.
-  const late = !!session.deadline_at && Date.now() > new Date(session.deadline_at).getTime() + SESSION_GRACE_MS;
-  if (!late && answers && Object.keys(answers).length > 0) {
-    const rows = Object.entries(answers).map(([questionId, a]) => {
+  const { answers: acceptable } = answersAllowedNow((answers ?? {}) as AnswersMap, session.deadline_at);
+  if (Object.keys(acceptable).length > 0) {
+    const rows = Object.entries(acceptable).map(([questionId, a]) => {
       const isObjective = typeById.get(questionId) === "multiple_choice" || typeById.get(questionId) === "true_false";
       return {
         school_id: ctx.schoolId,
@@ -138,5 +156,6 @@ export async function POST(req: NextRequest) {
     // doesn't leak whether review is *actually* available yet — just
     // whether the teacher intends to allow it at all.
     allowReview: !!exam?.allow_review,
+    serverTime: Date.now(),
   });
 }

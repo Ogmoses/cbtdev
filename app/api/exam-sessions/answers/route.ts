@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCallerContext } from "@/lib/auth/callerContext";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AnswersMap } from "@/components/exam/ExamInterface";
-import { SESSION_GRACE_MS } from "@/lib/batchWindow";
+import { answersAllowedNow } from "@/lib/lateAnswers";
 
 /**
  * POST /api/exam-sessions/answers
@@ -34,12 +34,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Session not found." }, { status: 404 });
   }
   if (session.status !== "active") {
-    return NextResponse.json({ error: "This exam has already been submitted." }, { status: 409 });
+    return NextResponse.json({ error: "This exam has already been submitted.", code: "already_submitted" }, { status: 409 });
   }
 
   // Past their own deadline (plus a short allowance for the last auto-save to arrive), answers can no longer change.
-  if (session.deadline_at && Date.now() > new Date(session.deadline_at).getTime() + SESSION_GRACE_MS) {
-    return NextResponse.json({ error: "Your time is up." }, { status: 409 });
+  // Later than that, only answers the device logged as written before the deadline are kept (see lib/lateAnswers.ts).
+  const { answers: acceptable, late } = answersAllowedNow(answers, session.deadline_at);
+  if (late && Object.keys(acceptable).length === 0) {
+    return NextResponse.json({ error: "Your time is up.", code: "deadline_passed" }, { status: 409 });
   }
 
   // Need each question's type to know whether the value is an option id
@@ -47,7 +49,7 @@ export async function POST(req: NextRequest) {
   const { data: examQuestions } = await admin.from("exam_questions").select("questions(id, type)").eq("exam_id", session.exam_id).eq("school_id", ctx.schoolId);
   const typeByQuestion = new Map((examQuestions ?? []).map((eq: any) => [eq.questions.id, eq.questions.type as string]));
 
-  const rows = Object.entries(answers).map(([questionId, a]) => {
+  const rows = Object.entries(acceptable).map(([questionId, a]) => {
     const isObjective = typeByQuestion.get(questionId) === "multiple_choice" || typeByQuestion.get(questionId) === "true_false";
     return {
       school_id: ctx.schoolId,
@@ -67,5 +69,5 @@ export async function POST(req: NextRequest) {
 
   await admin.from("student_exam_sessions").update({ last_heartbeat_at: new Date().toISOString() }).eq("id", sessionId);
 
-  return NextResponse.json({ ok: true, savedAt: new Date().toISOString() });
+  return NextResponse.json({ ok: true, savedAt: new Date().toISOString(), serverTime: Date.now(), deadlineAt: session.deadline_at });
 }

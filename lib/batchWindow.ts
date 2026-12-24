@@ -24,3 +24,10 @@ export function batchState(b: BatchWindowFields, now: Date | number = Date.now()
 
 /** A little slack past a student's own deadline for the final auto-save / auto-submit to arrive over a slow connection. */
 export const SESSION_GRACE_MS = 60_000;
+
+/**
+ * How long after a student's deadline their device may still deliver answers it logged OFFLINE before the deadline.
+ * Matches how long a device keeps exam data (24 hours). It never extends writing time: only entries stamped on or
+ * before the deadline are accepted (see lib/lateAnswers.ts).
+ */
+export const OFFLINE_RECONCILE_MAX_MS = 24 * 60 * 60 * 1000;

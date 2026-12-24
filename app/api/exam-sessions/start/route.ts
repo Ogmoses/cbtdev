@@ -154,5 +154,5 @@ export async function POST(req: NextRequest) {
     existingAnswers[a.question_id] = { value: a.selected_option_id ?? a.free_text_answer ?? "", flagged: a.is_flagged };
   }
 
-  return NextResponse.json({ sessionId, exam: examData, existingAnswers, secondsLeft });
+  return NextResponse.json({ sessionId, exam: examData, existingAnswers, secondsLeft, deadlineAt: new Date(deadlineMs).toISOString(), serverTime: Date.now() });
 }

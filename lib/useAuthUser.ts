@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "./supabase/client";
+import { clearAllExamData } from "./examOffline";
 
 export interface AuthUser {
   id: string;
@@ -38,6 +39,7 @@ export function useAuthUser() {
 
 export async function signOutAndRedirect(router: { push: (href: string) => void }) {
   const supabase = createClient();
+  await clearAllExamData(); // shared computers: nothing about anyone's exam stays behind
   await supabase.auth.signOut();
   router.push("/login");
 }

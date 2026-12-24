@@ -27,8 +27,10 @@ import {
   AlertTriangle,
   CloudUpload,
   CloudCheck,
+  CloudOff,
   Loader2,
 } from "lucide-react";
+import { ServerClock, type ClockAnchor } from "@/lib/serverClock";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -59,7 +61,8 @@ export interface ExamData {
 }
 
 /** answerValue: option id for MCQ/true-false, free text for fill-blank/theory */
-export type AnswersMap = Record<string, { value: string; flagged: boolean }>;
+/** `at` = the device's estimate of SERVER time (ms) when this answer last changed. It lets the server accept answers that were written before the deadline but only reached it afterwards. */
+export type AnswersMap = Record<string, { value: string; flagged: boolean; at?: number }>;
 
 interface ExamInterfaceProps {
   exam: ExamData;
@@ -69,13 +72,20 @@ interface ExamInterfaceProps {
   initialAnswers?: AnswersMap;
   /** What is left of THIS student's own timer, as kept by the server (so a refresh never restarts it). Defaults to the full duration. */
   initialSecondsLeft?: number;
+  /** The student's own deadline (ISO) as kept by the server, with a clock anchor: the countdown then stays accurate offline. */
+  deadlineAt?: string;
+  clockAnchor?: ClockAnchor;
+  /** Called with every local snapshot BEFORE any network call, so the page can keep a copy of the exam on this device. */
+  onLocalSnapshot?: (answers: AnswersMap, clock: ClockAnchor | null, pendingSubmit: boolean) => void;
+  /** The exam was already handed in on this device while offline: open straight into "waiting to submit". */
+  initialPendingSubmit?: boolean;
   /** Called on the 5s autosave tick and again on manual save. Should resolve/reject. */
-  onAutoSave: (answers: AnswersMap) => Promise<void>;
+  onAutoSave: (answers: AnswersMap) => Promise<void | { serverTime?: number }>;
   /** Called on final, confirmed submission. */
   onSubmit: (answers: AnswersMap) => Promise<void>;
 }
 
-type SaveState = "idle" | "saving" | "saved" | "error";
+type SaveState = "idle" | "saving" | "saved" | "device" | "error";
 
 const AUTOSAVE_INTERVAL_MS = 5000;
 const WARNING_5MIN_SECONDS = 5 * 60;
@@ -85,7 +95,7 @@ const WARNING_1MIN_SECONDS = 60;
 // Component
 // ---------------------------------------------------------------------------
 
-export default function ExamInterface({ exam, sessionId, studentName, initialAnswers, initialSecondsLeft, onAutoSave, onSubmit }: ExamInterfaceProps) {
+export default function ExamInterface({ exam, sessionId, studentName, initialAnswers, initialSecondsLeft, deadlineAt, clockAnchor, onLocalSnapshot, initialPendingSubmit, onAutoSave, onSubmit }: ExamInterfaceProps) {
   const storageKey = `cbt-answers-${exam.id}-${sessionId}`;
 
   const [answers, setAnswers] = useState<AnswersMap>(initialAnswers ?? {});
@@ -98,6 +108,14 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
+
+  // Offline-safe clock: the server's deadline stays the authority, this only keeps the countdown honest between syncs.
+  const clockRef = useRef<ServerClock | null>(null);
+  if (!clockRef.current && deadlineAt && clockAnchor) clockRef.current = new ServerClock(clockAnchor);
+  const deadlineMs = deadlineAt ? new Date(deadlineAt).getTime() : null;
+  const stamp = () => (clockRef.current ? Math.round(clockRef.current.now()) : undefined);
+  const pendingRef = useRef(!!initialPendingSubmit);
+  const [pendingSubmit, setPendingSubmit] = useState(!!initialPendingSubmit);
 
   // ---- Restore any locally-saved progress on mount (crash / power-outage recovery).
   // This browser's own cache wins over the server-seeded initialAnswers, since it's
@@ -115,10 +133,12 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
   // ---- Countdown ----
   useEffect(() => {
     const tick = setInterval(() => {
-      setSecondsLeft((s) => Math.max(0, s - 1));
+      const clock = clockRef.current;
+      if (clock && deadlineMs) setSecondsLeft(Math.max(0, Math.ceil((deadlineMs - clock.now()) / 1000))); // deadline-based: also correct after a background tab or a dropped connection
+      else setSecondsLeft((s) => Math.max(0, s - 1));
     }, 1000);
     return () => clearInterval(tick);
-  }, []);
+  }, [deadlineMs]);
 
   const handleSubmitRef = useRef<() => void>(() => {});
 
@@ -133,14 +153,17 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
     } catch {
       // localStorage full/unavailable — backend sync below is the fallback
     }
+    onLocalSnapshot?.(answersRef.current, clockRef.current?.toJSON() ?? null, pendingRef.current);
     setSaveState("saving");
     try {
-      await onAutoSave(answersRef.current);
+      const info = (await onAutoSave(answersRef.current)) as { serverTime?: number } | undefined;
+      if (info?.serverTime) clockRef.current?.resync(info.serverTime); // the server's clock wins
       setSaveState("saved");
-    } catch {
-      setSaveState("error"); // local copy is still safe; retry on next tick
+    } catch (e) {
+      // Offline: the copy on this device is safe and the next tick (or the connection returning) syncs it.
+      setSaveState((e as { offline?: boolean }).offline || !navigator.onLine ? "device" : "error");
     }
-  }, [onAutoSave, storageKey]);
+  }, [onAutoSave, onLocalSnapshot, storageKey]);
 
   useEffect(() => {
     const interval = setInterval(persist, AUTOSAVE_INTERVAL_MS);
@@ -168,13 +191,13 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
 
   // ---- Handlers ----
   const setAnswerValue = (questionId: string, value: string) => {
-    setAnswers((prev) => ({ ...prev, [questionId]: { value, flagged: prev[questionId]?.flagged ?? false } }));
+    setAnswers((prev) => ({ ...prev, [questionId]: { value, flagged: prev[questionId]?.flagged ?? false, at: stamp() } }));
   };
 
   const toggleFlag = (questionId: string) => {
     setAnswers((prev) => ({
       ...prev,
-      [questionId]: { value: prev[questionId]?.value ?? "", flagged: !prev[questionId]?.flagged },
+      [questionId]: { value: prev[questionId]?.value ?? "", flagged: !prev[questionId]?.flagged, at: stamp() },
     }));
   };
 
@@ -189,11 +212,56 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
       await persist();
       await onSubmit(answersRef.current);
       window.localStorage.removeItem(storageKey);
+    } catch (e) {
+      if ((e as { offline?: boolean }).offline) {
+        // No connection: keep the finished exam on this device and hand it in by itself when the connection returns.
+        pendingRef.current = true;
+        setPendingSubmit(true);
+        onLocalSnapshot?.(answersRef.current, clockRef.current?.toJSON() ?? null, true);
+        return;
+      }
+      throw e;
     } finally {
       setSubmitting(false);
       setConfirmOpen(false);
     }
-  }, [onSubmit, persist, storageKey]);
+  }, [onSubmit, persist, storageKey, onLocalSnapshot]);
+
+  // ---- Waiting to submit (no connection): retry every 5 s and the moment the connection returns. Safe to repeat: the server treats a repeat submit as a success. ----
+  const retryPending = useCallback(async () => {
+    if (!pendingRef.current) return;
+    try {
+      await onSubmit(answersRef.current);
+      window.localStorage.removeItem(storageKey);
+    } catch {
+      // still offline
+    }
+  }, [onSubmit, storageKey]);
+
+  useEffect(() => {
+    if (!pendingSubmit) return;
+    void retryPending();
+    const t = setInterval(retryPending, 5000);
+    return () => clearInterval(t);
+  }, [pendingSubmit, retryPending]);
+
+  useEffect(() => {
+    const onOnline = () => (pendingRef.current ? void retryPending() : void persist());
+    const onHide = () => {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(answersRef.current));
+      } catch {
+        // ignore
+      }
+      onLocalSnapshot?.(answersRef.current, clockRef.current?.toJSON() ?? null, pendingRef.current);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [persist, retryPending, storageKey, onLocalSnapshot]);
 
   // Time's up: hand the exam in by itself, as the on-screen warning promises. If that fails (network), fall back to the
   // confirmation panel so the student can retry.
@@ -203,6 +271,16 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-cream-50 dark:bg-[#101114] font-sans text-ink dark:text-white">
+      {pendingSubmit && (
+        <div className="absolute inset-0 z-[70] flex items-center justify-center bg-black/50 p-6">
+          <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-card-hover dark:bg-[#1A1C20]">
+            <CloudOff size={26} className="mx-auto text-amber-600" />
+            <p className="mt-3 font-display text-[16px] font-semibold text-ink dark:text-white">Your exam is saved on this device</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-ink/60 dark:text-white/60">There is no connection right now. It will be submitted automatically as soon as you are back online. Keep this page open.</p>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-[12px] font-medium text-ink/50 dark:text-white/50"><Loader2 size={13} className="animate-spin" /> Syncing…</p>
+          </div>
+        </div>
+      )}
       {/* ---------- Header ---------- */}
       <header className="flex items-center justify-between border-b border-black/5 dark:border-white/10 bg-white dark:bg-[#1A1C20] px-4 py-3 sm:px-6">
         <div className="min-w-0">
@@ -572,14 +650,15 @@ function Row({ label, value, tone }: { label: string; value: number; tone: "succ
 function SaveIndicator({ state }: { state: SaveState }) {
   const config: Record<SaveState, { icon: React.ElementType; label: string; className: string }> = {
     idle: { icon: CloudCheck, label: "", className: "hidden" },
-    saving: { icon: CloudUpload, label: "Saving…", className: "text-ink/40 dark:text-white/40" },
+    saving: { icon: CloudUpload, label: "Syncing…", className: "text-ink/40 dark:text-white/40" },
     saved: { icon: CloudCheck, label: "Saved", className: "text-success" },
-    error: { icon: AlertTriangle, label: "Saved locally", className: "text-crimson-600" },
+    device: { icon: CloudOff, label: "Saved on device", className: "text-amber-600" },
+    error: { icon: AlertTriangle, label: "Saved on device, retrying", className: "text-crimson-600" },
   };
   const { icon: Icon, label, className } = config[state];
   if (!label) return null;
   return (
-    <span className={`hidden items-center gap-1 text-[11.5px] font-medium sm:flex ${className}`}>
+    <span className={`flex items-center gap-1 text-[11.5px] font-medium ${className}`}>
       <Icon size={13} />
       {label}
     </span>
