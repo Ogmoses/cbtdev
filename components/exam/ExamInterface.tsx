@@ -154,11 +154,13 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
       // localStorage full/unavailable — backend sync below is the fallback
     }
     onLocalSnapshot?.(answersRef.current, clockRef.current?.toJSON() ?? null, pendingRef.current);
-    setSaveState("saving");
+    // Saving happens quietly. The indicator only speaks up when something is wrong (offline / not syncing), and
+    // briefly confirms once things are back to normal.
+    setSaveState((prev) => (prev === "device" || prev === "error" ? "saving" : prev));
     try {
       const info = (await onAutoSave(answersRef.current)) as { serverTime?: number } | undefined;
       if (info?.serverTime) clockRef.current?.resync(info.serverTime); // the server's clock wins
-      setSaveState("saved");
+      setSaveState((prev) => (prev === "saving" ? "saved" : "idle"));
     } catch (e) {
       // Offline: the copy on this device is safe and the next tick (or the connection returning) syncs it.
       setSaveState((e as { offline?: boolean }).offline || !navigator.onLine ? "device" : "error");
@@ -169,6 +171,13 @@ export default function ExamInterface({ exam, sessionId, studentName, initialAns
     const interval = setInterval(persist, AUTOSAVE_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [persist]);
+
+  // The "Saved" confirmation after a recovery fades away by itself.
+  useEffect(() => {
+    if (saveState !== "saved") return;
+    const t = setTimeout(() => setSaveState("idle"), 2500);
+    return () => clearTimeout(t);
+  }, [saveState]);
 
   // ---- Derived state ----
   const question = exam.questions[currentIndex];
