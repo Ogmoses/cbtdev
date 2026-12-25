@@ -120,6 +120,7 @@ Tests (both roll themselves back; safe on the live database): `database/tests/mu
 - Question editor: field is labelled "Question" and has a searchable maths symbols/formulas panel (`components/teacher/MathPalette.tsx`).
 - Student exam card (`components/student/ExamLaunchpad.tsx`) and the teacher batch scheduler (`components/teacher/ExamBuilder.tsx`) were redesigned.
 - App icon in the UI is the lucide `School` icon (was `Waves`).
+- The exam builder explains every setting with a tap-to-reveal "i" button (`components/ui/InfoTip.tsx`; pass `info="..."` to a field, toggle or section). It is a span, not a button, because it sits inside labels.
 
 **Installable app (PWA), desktop first**
 - Each school installs as its own app: `/s/<code>/manifest.webmanifest` (name, theme colour, start page) and `/s/<code>/icon/192|512|maskable` (the school's logo on its colour, or its initials if there is no usable PNG/JPG/WebP logo; SVG logos fall back to initials). Code: `app/s/[schoolCode]/manifest.webmanifest/route.ts`, `app/s/[schoolCode]/icon/[size]/route.tsx`, `lib/pwaIcon.tsx`.

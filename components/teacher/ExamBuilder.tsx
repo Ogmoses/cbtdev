@@ -9,6 +9,7 @@
  * `exam_questions` rows in the chosen order, and upsert `exam_batches`.
  */
 
+import InfoTip from "@/components/ui/InfoTip";
 import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -288,7 +289,7 @@ export default function ExamBuilder({ subjects, classes, terms, questionBank, st
       {/* ---------- Details ---------- */}
       <SectionCard title="Details" className="mt-5">
         <label className="mb-3.5 block">
-          <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Exam title</span>
+          <span className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-ink/60 dark:text-white/60">Exam title<InfoTip text="The name students and teachers see for this exam, for example Mathematics Test 1." /></span>
           <input
             value={form.title}
             onChange={(e) => update("title", e.target.value)}
@@ -298,28 +299,28 @@ export default function ExamBuilder({ subjects, classes, terms, questionBank, st
         </label>
 
         <div className="grid gap-3.5 sm:grid-cols-3">
-          <Select label="Subject" value={form.subjectId} onChange={(v) => update("subjectId", v)} options={subjects} />
-          <Select label="Class" value={form.classId} onChange={(v) => update("classId", v)} options={classes} />
-          <Select label="Term" value={form.termId} onChange={(v) => update("termId", v)} options={terms} />
+          <Select label="Subject" value={form.subjectId} onChange={(v) => update("subjectId", v)} options={subjects} info="The subject this exam belongs to. Only the subjects you teach appear here." />
+          <Select label="Class" value={form.classId} onChange={(v) => update("classId", v)} options={classes} info="Which class sits this exam. Only students in this class can be put into a batch." />
+          <Select label="Term" value={form.termId} onChange={(v) => update("termId", v)} options={terms} info="The school term this exam counts towards on report cards." />
         </div>
 
         <div className="mt-3.5 grid grid-cols-3 gap-3.5">
-          <NumberField label="Duration (min)" value={form.durationMinutes} onChange={updateDuration} />
-          <NumberField label="Pass mark" value={form.passMark} onChange={(v) => update("passMark", v)} />
-          <NumberField label="Weight (%)" value={form.weightPercent} onChange={(v) => update("weightPercent", v)} hint="of term grade" />
+          <NumberField label="Duration (min)" value={form.durationMinutes} onChange={updateDuration} info="How many minutes each student gets once they tap Enter exam. Every student has their own clock: it starts when that student starts, not when the batch opens." />
+          <NumberField label="Pass mark" value={form.passMark} onChange={(v) => update("passMark", v)} info="The percentage a student needs to count as having passed. It is a benchmark for you: Class Analytics uses it to show how many students passed. It does not change a student's grade." />
+          <NumberField label="Weight (%)" value={form.weightPercent} onChange={(v) => update("weightPercent", v)} hint="of term grade" info="How much this exam counts toward a student's term result, as a percentage. For example, 10 means this exam is worth 10% of the term." />
         </div>
 
         <div className="mt-4 space-y-2.5">
-          <Toggle icon={Shuffle} label="Shuffle question order per student" checked={form.shuffleQuestions} onChange={(v) => update("shuffleQuestions", v)} />
-          <Toggle icon={Shuffle} label="Shuffle option order per student" checked={form.shuffleOptions} onChange={(v) => update("shuffleOptions", v)} />
-          <Toggle icon={Eye} label="Show result instantly after submission" checked={form.showResultInstantly} onChange={(v) => update("showResultInstantly", v)} />
-          <Toggle icon={CheckCircle2} label="Let students review which answers were correct" checked={form.allowReview} onChange={(v) => update("allowReview", v)} />
-          <Toggle icon={Trophy} label="This is the term's Terminal Exam (not a CA/CBT)" checked={form.isTerminal} onChange={(v) => update("isTerminal", v)} />
+          <Toggle icon={Shuffle} label="Shuffle question order per student" checked={form.shuffleQuestions} onChange={(v) => update("shuffleQuestions", v)} info="Each student gets the questions in a different order, so a neighbour cannot copy by question number." />
+          <Toggle icon={Shuffle} label="Shuffle option order per student" checked={form.shuffleOptions} onChange={(v) => update("shuffleOptions", v)} info="The answer choices (A, B, C, D) are also mixed up differently for each student." />
+          <Toggle icon={Eye} label="Show result instantly after submission" checked={form.showResultInstantly} onChange={(v) => update("showResultInstantly", v)} info="Students see their score straight after they submit. If the exam has theory questions that you still have to mark, the score is held back until marking is done." />
+          <Toggle icon={CheckCircle2} label="Let students review which answers were correct" checked={form.allowReview} onChange={(v) => update("allowReview", v)} info="Once every batch of this exam has closed, students can look back at their answers and see which were right or wrong. It stays locked until then, so nobody can pass answers to a later batch." />
+          <Toggle icon={Trophy} label="This is the term's Terminal Exam (not a CA/CBT)" checked={form.isTerminal} onChange={(v) => update("isTerminal", v)} info="Switch this on for the main end-of-term exam. Report cards show it separately from continuous assessments (the tests and quizzes during the term)." />
         </div>
       </SectionCard>
 
       {/* ---------- Questions ---------- */}
-      <SectionCard title="Questions" subtitle={`${selectedQuestions.length} selected · ${totalPoints} points total`} className="mt-5">
+      <SectionCard title="Questions" info="Pick the questions students will answer. Only published questions from your bank appear here: a draft question has to be published first." subtitle={`${selectedQuestions.length} selected · ${totalPoints} points total`} className="mt-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <p className="mb-2 text-[12px] font-medium text-ink/50 dark:text-white/50">Question bank</p>
@@ -427,7 +428,7 @@ export default function ExamBuilder({ subjects, classes, terms, questionBank, st
       </SectionCard>
 
       {/* ---------- Batches ---------- */}
-      <SectionCard title="Lab batches" subtitle="Time windows students can sit this exam in" className="mt-5">
+      <SectionCard title="Lab batches" info="A batch (also called a sitting) is a time slot when students can start this exam. Use several batches when the lab cannot seat everyone at once." subtitle="Time windows students can sit this exam in" className="mt-5">
         <div className="space-y-3">
           {form.batches.map((b, i) => {
             const mode = b.staysOpen ? "open" : b.windowMinutes == null ? "duration" : [60, 120, 1440].includes(b.windowMinutes) ? String(b.windowMinutes) : "custom";
@@ -440,11 +441,11 @@ export default function ExamBuilder({ subjects, classes, terms, questionBank, st
                   </button>
                 </div>
                 <div className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
-                  <TextField label="Label" value={b.label} onChange={(v) => updateBatch(b.id, { label: v })} />
-                  <TextField label="Lab room" value={b.labRoom ?? ""} onChange={(v) => updateBatch(b.id, { labRoom: v })} placeholder="Optional" />
-                  <TextField label="Starts" value={b.startsAt} onChange={(v) => updateBatchStart(b.id, v)} type="datetime-local" />
+                  <TextField label="Label" value={b.label} onChange={(v) => updateBatch(b.id, { label: v })} info="A name for this batch, like Batch A or Morning Batch. Students see it on their exam card." />
+                  <TextField label="Lab room" value={b.labRoom ?? ""} onChange={(v) => updateBatch(b.id, { labRoom: v })} placeholder="Optional" info="Optional. The lab or room where this batch will sit, for your own planning." />
+                  <TextField label="Starts" value={b.startsAt} onChange={(v) => updateBatchStart(b.id, v)} type="datetime-local" info="When students can begin. Before this time the exam stays locked." />
                   <label className="block">
-                    <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Keep the window open</span>
+                    <span className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-ink/60 dark:text-white/60">Keep the window open<InfoTip text="How long students may START the exam after the start time. Only for the exam time closes it after the duration. Until I close it keeps it open until you close it from My Exams. Either way, every student still gets their full time once they begin." /></span>
                     <select
                       value={mode}
                       onChange={(e) => {
@@ -465,7 +466,7 @@ export default function ExamBuilder({ subjects, classes, terms, questionBank, st
                   </label>
                   {mode === "custom" && (
                     <label className="block sm:col-start-2">
-                      <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">Hours open</span>
+                      <span className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-ink/60 dark:text-white/60">Hours open<InfoTip text="How many hours after the start time students may still begin. For example, 3 lets students start any time in the 3 hours after the batch opens." /></span>
                       <input
                         type="number" min={0.25} step={0.25} value={+((b.windowMinutes ?? 180) / 60).toFixed(2)}
                         onChange={(e) => { const mins = Math.max(15, Math.round(Number(e.target.value) * 60)); updateBatch(b.id, { windowMinutes: mins, endsAt: b.startsAt ? addMinutes(b.startsAt, mins) : b.endsAt }); }}
@@ -555,11 +556,14 @@ export default function ExamBuilder({ subjects, classes, terms, questionBank, st
 // Subcomponents
 // ---------------------------------------------------------------------------
 
-function SectionCard({ title, subtitle, className, children }: { title: string; subtitle?: string; className?: string; children: React.ReactNode }) {
+function SectionCard({ title, subtitle, info, className, children }: { title: string; subtitle?: string; info?: string; className?: string; children: React.ReactNode }) {
   return (
     <div className={`rounded-lg border border-black/5 dark:border-white/10 bg-white dark:bg-[#1A1C20] p-4.5 shadow-card sm:p-5 ${className ?? ""}`}>
       <div className="mb-4">
-        <h2 className="font-display text-[14px] font-semibold text-ink dark:text-white">{title}</h2>
+        <h2 className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-ink dark:text-white">
+          {title}
+          {info && <InfoTip text={info} />}
+        </h2>
         {subtitle && <p className="text-[12px] text-ink/45 dark:text-white/45">{subtitle}</p>}
       </div>
       {children}
@@ -567,10 +571,10 @@ function SectionCard({ title, subtitle, className, children }: { title: string; 
   );
 }
 
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; name: string }[] }) {
+function Select({ label, value, onChange, options, info }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; name: string }[]; info?: string }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">{label}</span>
+      <span className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-ink/60 dark:text-white/60">{label}{info && <InfoTip text={info} />}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -584,11 +588,12 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   );
 }
 
-function NumberField({ label, value, onChange, hint }: { label: string; value: number; onChange: (v: number) => void; hint?: string }) {
+function NumberField({ label, value, onChange, hint, info }: { label: string; value: number; onChange: (v: number) => void; hint?: string; info?: string }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-white/60">
+      <span className="mb-1 flex flex-wrap items-center gap-x-1 gap-y-0 text-[12px] font-medium text-ink/60 dark:text-white/60">
         {label} {hint && <span className="text-ink/35 dark:text-white/35">({hint})</span>}
+        {info && <InfoTip text={info} />}
       </span>
       <input
         type="number"
@@ -600,10 +605,10 @@ function NumberField({ label, value, onChange, hint }: { label: string; value: n
   );
 }
 
-function TextField({ label, value, onChange, type = "text", placeholder }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) {
+function TextField({ label, value, onChange, type = "text", placeholder, info }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; info?: string }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11.5px] font-medium text-ink/55 dark:text-white/55">{label}</span>
+      <span className="mb-1 flex items-center gap-1.5 text-[11.5px] font-medium text-ink/55 dark:text-white/55">{label}{info && <InfoTip text={info} />}</span>
       <input
         type={type}
         value={value}
@@ -631,12 +636,13 @@ function formatEndsAt(iso: string): string {
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-function Toggle({ icon: Icon, label, checked, onChange }: { icon: React.ElementType; label: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ icon: Icon, label, checked, onChange, info }: { icon: React.ElementType; label: string; checked: boolean; onChange: (v: boolean) => void; info?: string }) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-background-muted dark:bg-white/5 px-3.5 py-2.5">
       <span className="flex items-center gap-2 text-[13px] text-ink/75 dark:text-white/75">
         <Icon size={14} className="text-ink/40 dark:text-white/40" />
         {label}
+        {info && <InfoTip text={info} />}
       </span>
       <button
         type="button"
