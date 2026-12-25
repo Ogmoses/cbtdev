@@ -1,6 +1,7 @@
 "use client";
 
 import { fetchGradeBands, gradeFor } from "@/lib/gradeFallback";
+import { preloadExam } from "@/lib/examOffline";
 import { batchState } from "@/lib/batchWindow";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -23,6 +24,12 @@ export default function StudentHomePage() {
   const supabase = createClient();
 
   const [availableExams, setAvailableExams] = useState<AvailableExam[]>([]);
+
+  // Lab pre-loading (only when the platform owner has switched it on): fetch each OPEN sitting's paper in the background.
+  useEffect(() => {
+    if (!authUser?.id) return;
+    for (const e of availableExams) if (e.windowState === "open") void preloadExam(authUser.id, e.examId, e.batchId);
+  }, [availableExams, authUser?.id]);
   const [upcomingBatches, setUpcomingBatches] = useState<UpcomingBatch[]>([]);
   const [pastResults, setPastResults] = useState<PastResult[]>([]);
   const [loading, setLoading] = useState(true);

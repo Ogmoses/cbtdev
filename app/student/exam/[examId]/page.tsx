@@ -7,7 +7,8 @@ import ExamInterface, { type AnswersMap, type ExamData } from "@/components/exam
 import { useAuthUser } from "@/lib/useAuthUser";
 import { createClient } from "@/lib/supabase/client";
 import { ServerClock, type ClockAnchor } from "@/lib/serverClock";
-import { deleteRecord, findActiveRecord, primeOfflineShell, purgeStale, recordKey, saveRecord } from "@/lib/examOffline";
+import { deletePreloadsFor, deleteRecord, findActiveRecord, findPreload, primeOfflineShell, purgeStale, recordKey, saveRecord } from "@/lib/examOffline";
+import { applyShuffle } from "@/lib/examPayload";
 
 /** A network failure (as opposed to the server saying no): the answers stay on this device and are sent when the connection returns. */
 const offlineError = () => Object.assign(new Error("offline"), { offline: true as const });
@@ -69,10 +70,12 @@ function StudentExamContent() {
       };
 
       try {
+        // A paper pre-loaded while this sitting was open (owner switch): tell the server we already have it.
+        const pre = userId ? await findPreload(userId, params.examId, batchId) : null;
         const res = await fetch("/api/exam-sessions/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ examId: params.examId, batchId, deviceFingerprint: getDeviceFingerprint() }),
+          body: JSON.stringify({ examId: params.examId, batchId, deviceFingerprint: getDeviceFingerprint(), preloadHash: pre?.contentHash }),
         });
         const data = await res.json();
         if (cancelled) return;
@@ -85,11 +88,14 @@ function StudentExamContent() {
           return;
         }
         const anchor: ClockAnchor = { serverMs: data.serverTime ?? Date.now(), wallMs: Date.now() };
-        setSession({ ...data, clockAnchor: anchor });
+        // Lite reply: the server sent only what is personal; put the paper into this session's order, as the server would have.
+        const paper: ExamData | null = data.preloaded && pre ? applyShuffle(pre.exam, data.sessionId, data.shuffle ?? pre.settings) : data.exam;
+        if (!paper) throw new Error("no paper");
+        setSession({ ...data, exam: paper, clockAnchor: anchor });
         setState("ready");
         if (userId && data.deadlineAt) {
           // Keep a copy of the running exam on this device so a dropped connection can't stop it.
-          await saveRecord({ key: recordKey(userId, params.examId, data.sessionId), userId, examId: params.examId, sessionId: data.sessionId, batchId, studentName: "", exam: data.exam, answers: data.existingAnswers ?? {}, deadlineAt: data.deadlineAt, clock: anchor, pendingSubmit: false, savedAt: Date.now() });
+          await saveRecord({ key: recordKey(userId, params.examId, data.sessionId), userId, examId: params.examId, sessionId: data.sessionId, batchId, studentName: "", exam: paper, answers: data.existingAnswers ?? {}, deadlineAt: data.deadlineAt, clock: anchor, pendingSubmit: false, savedAt: Date.now() });
           void primeOfflineShell();
         }
       } catch {
@@ -154,7 +160,10 @@ function StudentExamContent() {
     // every submission silently redirected the same way regardless of the
     // exam's setting.
     // Confirmed by the server: nothing about this exam needs to stay on this device any more.
-    if (userIdRef.current) await deleteRecord(recordKey(userIdRef.current, params.examId, session.sessionId));
+    if (userIdRef.current) {
+      await deleteRecord(recordKey(userIdRef.current, params.examId, session.sessionId));
+      await deletePreloadsFor(userIdRef.current, params.examId);
+    }
     setSubmissionResult({
       showResultInstantly: !!data.showResultInstantly,
       allowReview: !!data.allowReview,

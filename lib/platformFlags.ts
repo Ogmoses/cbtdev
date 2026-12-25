@@ -4,12 +4,14 @@ export interface PlatformFlags {
   maintenanceMode: boolean;
   maintenanceMessage: string;
   signupsOpen: boolean;
+  /** Owner switch: let students' computers pre-load an OPEN sitting's questions. */
+  labPreload: boolean;
   updatedAt: string | null;
 }
 
 export const DEFAULT_MAINTENANCE_MESSAGE = "We are making some improvements. Please check back shortly.";
 
-const DEFAULTS: PlatformFlags = { maintenanceMode: false, maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE, signupsOpen: true, updatedAt: null };
+const DEFAULTS: PlatformFlags = { maintenanceMode: false, maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE, signupsOpen: true, labPreload: false, updatedAt: null };
 
 // Serverless instances each keep their own short-lived copy, so a flip reaches every
 // instance within a few seconds without a database read on every single request.
@@ -28,7 +30,7 @@ export async function getPlatformFlags(opts: { fresh?: boolean } = {}): Promise<
     const admin = createAdminClient();
     const { data, error } = await admin
       .from("platform_flags")
-      .select("maintenance_mode, maintenance_message, signups_open, updated_at")
+      .select("maintenance_mode, maintenance_message, signups_open, lab_preload, updated_at")
       .eq("id", true)
       .maybeSingle();
     if (error || !data) return cache?.value ?? DEFAULTS;
@@ -36,6 +38,7 @@ export async function getPlatformFlags(opts: { fresh?: boolean } = {}): Promise<
       maintenanceMode: data.maintenance_mode === true,
       maintenanceMessage: (data.maintenance_message as string) || DEFAULT_MAINTENANCE_MESSAGE,
       signupsOpen: data.signups_open !== false,
+      labPreload: data.lab_preload === true,
       updatedAt: (data.updated_at as string | null) ?? null,
     };
     cache = { at: Date.now(), value };

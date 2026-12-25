@@ -134,7 +134,17 @@ Tests (both roll themselves back; safe on the live database): `database/tests/mu
 - The countdown is computed from the server's `deadline_at` plus an estimated server clock (`lib/serverClock.ts`), so it is right offline and in background tabs. The server stays the authority. The estimate never goes backwards if someone turns the computer's clock back.
 - Server rules: `answers`/`submit` accept everything up to deadline + 60 s. After that they keep only answers the device logged as written ON OR BEFORE the deadline (`at` on each answer = the device's estimate of server time) and only if the device reconnects within 24 hours (`lib/lateAnswers.ts`, `OFFLINE_RECONCILE_MAX_MS`). Nothing extends writing time. Known limit: an answer changed again after the deadline is dropped entirely, so its earlier value survives only if it had already synced.
 - Repeat submits are idempotent: a second submit for an already-submitted session returns success (`alreadySubmitted: true`) instead of 409. Refusals carry a `code` (`deadline_passed`, `already_submitted`). `start`, `answers` and `submit` also return `serverTime`.
-- Not built yet: pre-exam lab caching (Phase 2) and offline teacher drafts (Phase 3). A new exam cannot be STARTED offline, because the personal timer starts on the server.
+- A new exam cannot be STARTED offline, because the personal timer starts on the server.
+- The exam screen's save indicator is quiet: nothing shows while saving works. It speaks up only when the device is offline or not syncing, then briefly confirms "Saved".
+
+**Lab pre-loading (Phase 2, migration 039, owner switch)**
+- Platform owner switch: Owner > Controls > "Lab pre-loading" (`platform_flags.lab_preload`, off by default; audit-logged). When on, the student dashboard downloads each OPEN sitting's paper in the background via `POST /api/exam-sessions/prefetch`, which refuses unless the switch is on, the sitting's window is open right now, the student is on its roster and has not finished the exam. Nothing is ever sent before a window opens. It sends only what `/start` would (question text and options in original order, never `is_correct`), built by the shared `lib/examBundle.ts`.
+- The device keeps it for 20 minutes (IndexedDB store `preloads`; wiped on sign-out, after submit, and by the 24 h purge). At start, the exam page sends `preloadHash`; if it matches, `/start` replies "lite" (session, clock, saved answers, shuffle settings, no paper) and the device puts the paper into the session's order with `lib/examPayload.ts` (same seeded shuffle as the server).
+
+**Offline teacher drafts (Phase 3, migration 039)**
+- `questions.is_draft`: a question saved with no connection is kept in IndexedDB (stores `qdrafts` / `xdrafts`, keyed by user) and, when the connection returns, saved to the server AS A DRAFT (`lib/useOfflineDrafts.ts`). Drafts show a "Draft: not usable in exams yet" badge and a "Review and publish" button; saving the edited draft is the explicit publish. The exam picker (`lib/useTeacherExamFormData.ts`) never offers drafts.
+- Exams: "Save as draft" with no connection keeps the form on the device and sends it as an exam in `draft` status on reconnect (`lib/persistExam.ts`). Publishing always needs a connection. Nothing is ever auto-published.
+- Unsent drafts stay on the device through sign-out (they are the teacher's unsaved work) and are visible only to the same signed-in user. Known limit: a failure partway through a multi-step save can leave a partial exam; only a failure of the first write is queued.
 
 ### How a change gets to production
 Unzip the update over the repo (`unzip -o <zip>`), `npm run build`, `git add -A`,

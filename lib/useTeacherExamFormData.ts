@@ -22,7 +22,8 @@ export function useTeacherExamFormData(authUserId: string | undefined) {
         supabase
           .from("questions")
           .select("id, subject_id, class_id, topic, type, prompt, points, reference_answer, import_group_id, import_group_label, subjects(name)")
-          .eq("created_by", authUserId),
+          .eq("created_by", authUserId)
+          .eq("is_draft", false), // question drafts must be published before they can go into an exam
       ]);
 
       const uniqueSubjects = new Map<string, string>();

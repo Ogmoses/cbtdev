@@ -24,6 +24,8 @@ export interface BankQuestion {
   options?: QuestionOption[]; // multiple_choice / true_false
   referenceAnswer?: string | null; // fill_blank / short_theory marking guide
   updatedAt: string; // ISO
+  /** Saved offline or as a draft: not usable in exams until the teacher publishes it. */
+  isDraft?: boolean;
   /** Set when this question came from a bulk import — every question from
    *  the same import shares the same id, so they can be shown and picked
    *  as one unit instead of N separate rows. See QuestionBankManager and

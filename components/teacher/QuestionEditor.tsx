@@ -440,7 +440,7 @@ export default function QuestionEditor({ initial, subjects, classes, defaultSubj
             className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-crimson-600 py-2.5 text-[13px] font-semibold text-on-crimson hover:bg-crimson-700 disabled:opacity-70"
           >
             {saving && <Loader2 size={14} className="animate-spin" />}
-            {saving ? "Saving…" : "Save question"}
+            {saving ? "Saving…" : initial?.isDraft ? "Publish question" : "Save question"}
           </button>
         </div>
       </div>

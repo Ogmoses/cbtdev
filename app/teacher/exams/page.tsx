@@ -12,6 +12,10 @@ import { useAuthUser, signOutAndRedirect } from "@/lib/useAuthUser";
 import { fetchExamMaxScores } from "@/lib/reportCard";
 import { batchState } from "@/lib/batchWindow";
 import PageLoading from "@/components/layout/PageLoading";
+import OfflineDraftsNotice from "@/components/teacher/OfflineDraftsNotice";
+import { useOfflineDrafts } from "@/lib/useOfflineDrafts";
+import { persistExamToServer } from "@/lib/persistExam";
+import type { ExamFormData } from "@/components/teacher/ExamBuilder";
 
 function formatBatchSummary(batches: { starts_at: string; ends_at: string }[]): string | null {
   if (batches.length === 0) return null;
@@ -224,8 +228,12 @@ export default function MyExamsPage() {
     setReviewLoadingId(null);
   };
 
+  // Exams saved while offline are sent to the server AS DRAFTS when the connection returns. Never published automatically.
+  const offlineDrafts = useOfflineDrafts<ExamFormData>("exam", authUser?.id, (data) => persistExamToServer(supabase, authUser!.id, data, "draft"), () => void load());
+
   return (
     <DashboardLayout role="teacher" pageTitle="My Exams" userName={authUser?.fullName ?? ""} onLogout={() => signOutAndRedirect(router)}>
+      <OfflineDraftsNotice count={offlineDrafts.pending} noun="exam" />
       {loading ? (
         <PageLoading />
       ) : (

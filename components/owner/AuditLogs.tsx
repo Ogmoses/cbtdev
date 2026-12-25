@@ -72,6 +72,8 @@ const LABELS: Record<string, string> = {
   "flags.maintenance_off": "Maintenance mode turned off",
   "flags.maintenance_message_changed": "Maintenance message changed",
   "flags.signups_opened": "School sign-ups opened",
+  "flags.lab_preload_on": "Lab pre-loading turned on",
+  "flags.lab_preload_off": "Lab pre-loading turned off",
   "flags.signups_closed": "School sign-ups paused",
   "security.rate_limit_cleared": "Rate limit cleared",
 };

@@ -363,11 +363,17 @@ function QuestionRow({ q, onEdit, onDelete, indent }: { q: BankQuestion; onEdit:
             <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10.5px] font-medium text-warning">Unclassified</span>
           )}
           {q.imageUrl && <ImageIcon size={12} className="text-ink/30 dark:text-white/30" />}
+          {q.isDraft && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">Draft: not usable in exams yet</span>}
         </div>
         <MathText text={q.prompt} className="block break-words text-[13.5px] text-ink dark:text-white" />
       </div>
       <span className="shrink-0 pt-0.5 text-[12px] font-medium text-ink/40 dark:text-white/40">{q.points} pt{q.points === 1 ? "" : "s"}</span>
       <div className="flex shrink-0 items-center gap-1 pt-0.5">
+        {q.isDraft && (
+          <button onClick={onEdit} className="mr-1 rounded-md bg-crimson-600 px-2.5 py-1 text-[11.5px] font-semibold text-on-crimson hover:bg-crimson-700" title="Check the question, then publish it">
+            Review and publish
+          </button>
+        )}
         <button onClick={onEdit} className="rounded-md p-1.5 text-ink/40 dark:text-white/40 hover:bg-background-muted dark:hover:bg-white/5 hover:text-ink dark:hover:text-white">
           <Pencil size={15} />
         </button>

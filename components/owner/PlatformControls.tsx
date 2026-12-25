@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Power, UserPlus, Check } from "lucide-react";
+import { Loader2, Power, UserPlus, Check, Download } from "lucide-react";
 import ConfirmTypeModal from "./ConfirmTypeModal";
 
 interface Flags {
   maintenanceMode: boolean;
   maintenanceMessage: string;
   signupsOpen: boolean;
+  labPreload: boolean;
   updatedAt: string | null;
 }
 
@@ -163,6 +164,29 @@ export default function PlatformControls() {
         >
           {busy === "signups" && <Loader2 size={13} className="animate-spin" />}
           {flags.signupsOpen ? "Pause sign-ups" : "Open sign-ups"}
+        </button>
+      </div>
+
+      <div className={card}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="flex items-center gap-2 font-display text-[14.5px] font-semibold text-ink dark:text-white">
+              <Download size={16} /> Lab pre-loading
+            </p>
+            <p className="mt-1 text-[12.5px] text-ink/55 dark:text-white/55">
+              When on, a student&apos;s computer downloads an exam&apos;s questions as soon as its sitting is open, before they tap Enter exam. Nothing is ever sent before the window opens, answer keys are never included, and the copy is wiped on sign-out or submit.
+            </p>
+          </div>
+          <span className={pill(flags.labPreload, "On", "Off", false)}>{flags.labPreload ? "On" : "Off"}</span>
+        </div>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => run("preload", { labPreload: !flags.labPreload }, flags.labPreload ? "Lab pre-loading is off." : "Lab pre-loading is on.")}
+          className="mt-4 flex items-center gap-1.5 rounded-md bg-background-muted px-3.5 py-2 text-[12.5px] font-medium text-ink/70 hover:text-crimson-600 disabled:opacity-60 dark:bg-white/5 dark:text-white/70"
+        >
+          {busy === "preload" && <Loader2 size={13} className="animate-spin" />}
+          {flags.labPreload ? "Turn off" : "Turn on"}
         </button>
       </div>
 

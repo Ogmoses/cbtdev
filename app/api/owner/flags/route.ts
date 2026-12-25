@@ -50,6 +50,14 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  if (body.labPreload !== undefined) {
+    if (typeof body.labPreload !== "boolean") return NextResponse.json({ error: "labPreload must be true or false." }, { status: 400 });
+    if (body.labPreload !== current.labPreload) {
+      patch.lab_preload = body.labPreload;
+      events.push({ action: body.labPreload ? "flags.lab_preload_on" : "flags.lab_preload_off", details: { from: current.labPreload, to: body.labPreload } });
+    }
+  }
+
   if (events.length === 0) return NextResponse.json({ flags: current, changed: false });
 
   const admin = createAdminClient();

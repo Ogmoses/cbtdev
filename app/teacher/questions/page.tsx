@@ -9,6 +9,9 @@ import { orThrow } from "@/lib/supabaseErrors";
 import { useAuthUser, signOutAndRedirect } from "@/lib/useAuthUser";
 import type { BankQuestion, ClassOption, SubjectOption, ImportBatch } from "@/components/teacher/types";
 import PageLoading from "@/components/layout/PageLoading";
+import OfflineDraftsNotice from "@/components/teacher/OfflineDraftsNotice";
+import { isNetworkError, useOfflineDrafts } from "@/lib/useOfflineDrafts";
+import { saveLocalDraft } from "@/lib/examOffline";
 
 export default function TeacherQuestionsPage() {
   const router = useRouter();
@@ -28,7 +31,7 @@ export default function TeacherQuestionsPage() {
       supabase
         .from("questions")
         .select(
-          "id, subject_id, class_id, topic, type, prompt, image_url, points, reference_answer, updated_at, import_group_id, import_group_label, subjects(name), classes(name), question_options(id, option_text, is_correct, order_index)"
+          "id, subject_id, class_id, topic, type, prompt, image_url, points, reference_answer, updated_at, is_draft, import_group_id, import_group_label, subjects(name), classes(name), question_options(id, option_text, is_correct, order_index)"
         )
         .eq("created_by", authUser.id)
         .order("updated_at", { ascending: false }),
@@ -76,6 +79,7 @@ export default function TeacherQuestionsPage() {
         updatedAt: q.updated_at,
         importGroupId: q.import_group_id,
         importGroupLabel: q.import_group_label,
+        isDraft: q.is_draft === true,
       }))
     );
     setLoading(false);
@@ -166,10 +170,8 @@ export default function TeacherQuestionsPage() {
     }.`;
   };
 
-  const handleCreate = async (
-    q: Omit<BankQuestion, "id" | "updatedAt" | "subjectName" | "className">,
-    opts?: { skipReload?: boolean }
-  ) => {
+  /** Writes one question (and its options) to the server. `asDraft` keeps it out of the usable bank until published. */
+  const insertQuestion = async (q: Omit<BankQuestion, "id" | "updatedAt" | "subjectName" | "className">, asDraft: boolean) => {
     if (!authUser) return;
     const { data: created, error } = await supabase
       .from("questions")
@@ -185,11 +187,28 @@ export default function TeacherQuestionsPage() {
         reference_answer: q.referenceAnswer ?? null,
         import_group_id: q.importGroupId ?? null,
         import_group_label: q.importGroupLabel ?? null,
+        is_draft: asDraft,
       })
       .select("id")
       .single();
     if (error || !created) throw new Error(error?.message ?? "Couldn't save the question.");
     if (q.options) await syncOptions(created.id, q.options, []);
+  };
+
+  const handleCreate = async (
+    q: Omit<BankQuestion, "id" | "updatedAt" | "subjectName" | "className">,
+    opts?: { skipReload?: boolean }
+  ) => {
+    if (!authUser) return;
+    try {
+      await insertQuestion(q, false);
+    } catch (e) {
+      if (!isNetworkError(e)) throw e;
+      // No connection: keep it on this device. It is saved as a DRAFT when the connection returns and published only when the teacher says so.
+      await saveLocalDraft("question", authUser.id, q);
+      await offlineDrafts.refresh();
+      return;
+    }
     // Bulk import saves many questions in a tight loop — reloading the
     // full list after every single one would mean dozens of redundant
     // round-trips for one import. The caller does one loadAll() itself
@@ -201,6 +220,7 @@ export default function TeacherQuestionsPage() {
     const { error } = await supabase
       .from("questions")
       .update({
+        is_draft: false, // saving an edited draft is the explicit "publish"
         subject_id: q.subjectId,
         class_id: q.classId,
         topic: q.topic || null,
@@ -290,8 +310,12 @@ export default function TeacherQuestionsPage() {
     await loadImportBatches();
   };
 
+  // Questions written offline are saved as drafts once the connection returns.
+  const offlineDrafts = useOfflineDrafts<Omit<BankQuestion, "id" | "updatedAt" | "subjectName" | "className">>("question", authUser?.id, (q) => insertQuestion(q, true), () => void loadAll());
+
   return (
     <DashboardLayout role="teacher" pageTitle="Question Bank" userName={authUser?.fullName ?? ""} onLogout={() => signOutAndRedirect(router)}>
+      <OfflineDraftsNotice count={offlineDrafts.pending} noun="question" />
       {loading ? <PageLoading /> : (
         <QuestionBankManager
           subjects={subjects}

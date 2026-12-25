@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCallerContext } from "@/lib/auth/callerContext";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { seededShuffle } from "@/lib/shuffle";
+import { buildCanonicalExam } from "@/lib/examBundle";
+import { applyShuffle, contentHash } from "@/lib/examPayload";
 import { batchState } from "@/lib/batchWindow";
-import type { AnswersMap, ExamData, ExamQuestion } from "@/components/exam/ExamInterface";
+import type { AnswersMap } from "@/components/exam/ExamInterface";
 
 /**
  * POST /api/exam-sessions/start
- * body: { examId: string, batchId: string, deviceFingerprint: string }
+ * body: { examId: string, batchId: string, deviceFingerprint: string, preloadHash?: string }
  *
  * Verifies the student is allowed into this batch right now, then either
  * creates a fresh session or resumes/reclaims an existing one — this is
@@ -32,7 +33,7 @@ import type { AnswersMap, ExamData, ExamQuestion } from "@/components/exam/ExamI
 const STALE_HEARTBEAT_MS = 20_000;
 
 export async function POST(req: NextRequest) {
-  const { examId, batchId, deviceFingerprint } = await req.json();
+  const { examId, batchId, deviceFingerprint, preloadHash } = await req.json();
   if (!examId || !batchId || !deviceFingerprint) {
     return NextResponse.json({ error: "examId, batchId, and deviceFingerprint are required." }, { status: 400 });
   }
@@ -114,38 +115,9 @@ export async function POST(req: NextRequest) {
   const secondsLeft = Math.max(0, Math.floor((deadlineMs - now.getTime()) / 1000));
 
   // ---- Build the exam payload ----
-  const { data: examQuestions } = await admin
-    .from("exam_questions")
-    .select("order_index, questions(id, type, prompt, image_url, points, question_options(id, option_text, order_index))")
-    .eq("exam_id", examId)
-    .eq("school_id", ctx.schoolId)
-    .order("order_index");
-
-  const { data: examSettings } = await admin.from("exams").select("shuffle_questions, shuffle_options").eq("id", examId).eq("school_id", ctx.schoolId).single();
-
-  let questions: ExamQuestion[] = (examQuestions ?? []).map((eq: any) => ({
-    id: eq.questions.id,
-    type: eq.questions.type,
-    prompt: eq.questions.prompt,
-    imageUrl: eq.questions.image_url,
-    points: eq.questions.points,
-    options: eq.questions.question_options
-      ?.sort((a: any, b: any) => a.order_index - b.order_index)
-      .map((o: any) => ({ id: o.id, text: o.option_text })), // is_correct deliberately not sent to the client
-  }));
-
-  if (examSettings?.shuffle_questions) questions = seededShuffle(questions, sessionId);
-  if (examSettings?.shuffle_options) {
-    questions = questions.map((q) => (q.options ? { ...q, options: seededShuffle(q.options, sessionId + q.id) } : q));
-  }
-
-  const examData: ExamData = {
-    id: exam.id,
-    title: exam.title,
-    subjectName: (exam as any).subjects?.name ?? "",
-    durationMinutes: exam.duration_minutes,
-    questions,
-  };
+  const { exam: canonical, settings } = await buildCanonicalExam(admin, ctx.schoolId, exam);
+  const hash = contentHash(canonical);
+  const examData = applyShuffle(canonical, sessionId, settings);
 
   // ---- Restore any answers already saved for this session ----
   const { data: savedAnswers } = await admin.from("student_answers").select("question_id, selected_option_id, free_text_answer, is_flagged").eq("session_id", sessionId).eq("school_id", ctx.schoolId);
@@ -154,5 +126,9 @@ export async function POST(req: NextRequest) {
     existingAnswers[a.question_id] = { value: a.selected_option_id ?? a.free_text_answer ?? "", flagged: a.is_flagged };
   }
 
-  return NextResponse.json({ sessionId, exam: examData, existingAnswers, secondsLeft, deadlineAt: new Date(deadlineMs).toISOString(), serverTime: Date.now() });
+  const common = { sessionId, existingAnswers, secondsLeft, deadlineAt: new Date(deadlineMs).toISOString(), serverTime: Date.now() };
+  // The device already holds exactly this paper (pre-loaded while the window was open): send only what is personal
+  // (the session, the clock, saved answers). The device reorders it with the same seed, so the order is identical.
+  if (preloadHash && preloadHash === hash) return NextResponse.json({ ...common, exam: null, preloaded: true, shuffle: settings });
+  return NextResponse.json({ ...common, exam: examData, contentHash: hash });
 }
